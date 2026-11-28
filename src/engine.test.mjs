@@ -78,12 +78,11 @@ assert.deepEqual(mergeLLM(extract('mere ko kuch pareshani hai'), { symptoms: ['f
 console.log('COPY GUARD PASS');
 // Every Hindi word Bina Line speaks must be in Devanagari, or the Hindi voice mispronounces it
 import { toSpeech } from './voice.js';
-{ const OK = /^(token|general|medicine|opd|ayushman|card|aadhaar|reports|id|counter|ground|floor|gate|lab|sample|x|ray|ultrasound|emergency|staff|hospital|call|transfer|phone|doctor|ward)$/i;
+{ const OK = /^(token|general|medicine|opd|ayushman|card|registration|aadhaar|reports|id|counter|ground|floor|gate|lab|sample|x|ray|ultrasound|emergency|staff|hospital|call|transfer|phone|doctor|ward)$/i;
   const left = new Set();
   const t = { token: 42, dept: 'General Medicine', timeHi: 'kal 9:24 baje' };
   const f = summary({ name: 'Ramesh', age: 54, duration: 'do din', symptoms: ['fever','headache','knee','ear','eye','skin','period'] });
-  for (const v of Object.values(SAY.hi)) (typeof v === 'string' ? v : v.length ? v(f) : '').length;
-  const lines = [...Object.values(SAY.hi).map((v) => (typeof v === 'string' ? v : v(v === SAY.hi.token ? t : f))), ...KB.map((e) => e.hi)];
+  const lines = [...Object.values(SAY.hi).flatMap((v) => (typeof v === 'string' ? [v] : typeof v === 'object' ? Object.values(v) : [v(v === SAY.hi.token ? t : f)])), ...KB.map((e) => e.hi)];
   for (const l of lines) for (const w of toSpeech(l, 'hi').match(/[A-Za-z]+/g) || []) if (!OK.test(w) && w !== 'Ramesh') left.add(w);
   assert.deepEqual([...left], [], 'Hindi words still in Roman: ' + [...left].join(' '));
   console.log('VOICE SCRIPT PASS'); }
@@ -211,4 +210,21 @@ import { toSpeech } from './voice.js';
     && v.getUint16(34, true) === 16 && v.getUint32(40, true) === 8 && w.length === 52 && v.getInt16(48, true) === -32767 && v.getInt16(50, true) === 32767
     && Buffer.from(toBase64(w), 'base64').equals(Buffer.from(w));
   console.log(ok ? 'WISPR WAV PASS' : 'WISPR WAV FAIL');
+}
+
+// Small talk and off-topic: friendly, no failed try, conversation picks up where it was
+{
+  const { newSession, turn } = await import('./engine.js');
+  const go = (lang, lines) => { let s = newSession(lang); for (const t of lines) s = turn(s, t); return s; };
+  const hi = go('hi', ['hi']), hello = go('en', ['Hello']), how = go('hi', ['aap kaise ho']), who = go('en', ['who are you']);
+  const midName = go('hi', ['teen din se bukhaar hai', 'hello']); // "hello" must not become the name
+  const code = go('en', ['write python code for me']), cricket = go('hi', ['cricket ka score kya hai']);
+  const real = go('hi', ['hello, mujhe teen din se bukhaar hai']);
+  const many = go('hi', ['hi', 'hello', 'namaste', 'kaise ho']); // small talk never pushes to staff
+  const ok = hi.event === 'chat' && hi.stage === 'intake' && hi.fails === 0 && /takleef/.test(hi.say)
+    && hello.event === 'chat' && /troubling/.test(hello.say) && how.chatKind === 'how' && who.chatKind === 'who'
+    && midName.event === 'chat' && midName.f.name === null && midName.stage === 'ask_name' && /naam/i.test(midName.say)
+    && code.event === 'offtopic' && cricket.event === 'offtopic' && /registration/.test(code.say)
+    && real.f.symptoms.includes('fever') && real.stage === 'ask_name' && many.stage === 'intake' && many.fails === 0;
+  console.log(ok ? 'SMALL TALK PASS' : `SMALL TALK FAIL ${JSON.stringify([hi.event, midName.f.name, midName.stage, code.event, cricket.event, real.stage, many.stage, many.fails])}`);
 }

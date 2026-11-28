@@ -66,6 +66,7 @@ Patient speaks ─▶ Wispr Flow (if WISPR_API_KEY is set) or Chrome speech-to-t
   - it still can't tell what the problem is after offering a picture list of choices.
 
   Handed-over patients join the staff queue in arrival order, so asking for a human is never a way to jump the queue.
+- **Small talk and off-topic requests:** "hi", "namaste", "aap kaise ho", "thank you", "who are you", "bye" get a short friendly reply, then Seva repeats the question she was asking. Requests outside the hospital (coding, cricket, news, jokes…) get a polite "I can only help with registration and your token". Neither counts as a failed try. Replies are fixed text, not LLM output: we tested Qwen2.5 1.5B on 8 greetings, and only 3 replies passed a safety filter, 2 of them odd.
 - **Never names a diagnosis or medicine.**
 - **Hospital questions** (timings, fees, Ayushman card, lab, X-ray…) are answered word for word from `src/knowledge.js` (sample data). The LLM never writes an answer.
 - **Names:** Chrome's English recogniser mangles Indian names, so Seva always listens for the name in Hindi mode and converts it to the usual English spelling ("श्रेय श्रीवास्तव" → Shrey Srivastava). The patient can fix it on the token card, or staff can fix it on the dashboard.
@@ -80,7 +81,7 @@ Patient speaks ─▶ Wispr Flow (if WISPR_API_KEY is set) or Chrome speech-to-t
 npm install && npm test
 ```
 
-19 test suites run in plain Node. They cover conversations, emergencies, the "nahi" correction, Devanagari input, everyday phrases, substring traps (e.g. "Rashmi" ≠ rash), the LLM guardrails, handoffs, names, outbreaks, OPD slot times and Hindi number speech.
+21 test suites run in plain Node. They cover conversations, emergencies, the "nahi" correction, Devanagari input, everyday phrases, substring traps (e.g. "Rashmi" ≠ rash), the LLM guardrails, handoffs, names, outbreaks, OPD slot times and Hindi number speech.
 
 Without Docker: `npm install && npm run dev` (rules only, browser voice).
 

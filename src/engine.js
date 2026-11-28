@@ -49,6 +49,16 @@ const HUMAN = /\b(insaa?n|human|real person|actual person|kisi (aadmi|insaan|sta
 // Patient isn't sure what the problem is ("shayad bukhaar hai, ya kuch aur") -> a human decides, not the rules
 const UNSURE = /\b(shayad|shaayad|maybe|perhaps|pakka nahi|sure nahi|not sure|ya (phir )?kuch aur|or something( else)?|samajh nahi aa raha|confuse)\b/;
 const SWITCH = /\b(actually|asal (me|mein)|darasal|matlab|nahi nahi|no no|not (fever|that))\b/;
+// Small talk: whole-utterance matches only, so "hello, mujhe bukhaar hai" still goes to intake
+const SMALL = {
+  greet: /^(hi+|hello+|hey+|helo|hii+|namaste|namaskar|pranam|ram ram|salaam|salam|assalamualaikum|sat sri akal|good (morning|afternoon|evening))( (ji|seva|didi|madam|maam|sir|there|bina line))*$/,
+  how: /^((aap |tum )?(kaise|kaisi) (ho|hain|hai)( aap| ji)?|how are you( doing)?|kya haal (hai|chaal)|sab theek( hai)?|what'?s up)$/,
+  thanks: /^(thank( you| u)?|thanks|thanku|shukriya|dhanyavaad|dhanyawad|bahut (bahut )?shukriya)( (ji|seva|didi|so much|a lot))*$/,
+  who: /^((aap|tum) kaun (ho|hain|hai)|aapka naam kya hai|tumhara naam kya hai|who are you|what('?s| is) your name|are you (a )?(robot|human|real|ai)|kya aap (robot|insaan) (ho|hain)|what can you do|aap kya (kar sakti|karti) (ho|hain))$/,
+  bye: /^(bye|bye bye|good ?bye|alvida|chalo bye|ok bye|see you)$/,
+};
+// Not a hospital topic: never answered, by rules or by the LLM
+const OFFTOPIC = /\b(code|coding|program(ming)?|python|javascript|java|html|sql|website|app bana|homework|essay|poem|kavita|joke|chutkula|gaana|song|movie|film|cricket|match|score|politics|election|modi|rahul gandhi|stock|share market|bitcoin|crypto|weather|mausam|recipe|news|translate|math|calculate|capital of|president|prime minister)\b/;
 const DONT_KNOW = /\b(pata nahi|nahi pata|pata nai|maloom nahi|nahi maloom|malum nahi|don'?t know|do not know|no idea|not sure|samajh nahi)\b/;
 const NO = /\b(nahi|nahin|nai|na|galat|no|wrong|not correct)\b/;
 
@@ -140,6 +150,9 @@ export const SAY = {
     menu: 'Koi baat nahi. Inme se kaunsi takleef hai? Bukhaar, pet dard, sar dard, haddi ya jod, kaan naak gala, aankh, khujli, ya mahwari. Bol dijiye ya neeche dabaiye.',
     human: 'Zaroor. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
     unsure: 'Theek hai. Aapki takleef saaf nahi hai, isliye main andaaza nahi lagaungi. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
+    whatShort: 'Bataiye, aapko kya takleef hai?',
+    offtopic: 'Maaf kijiye, main sirf hospital mein registration aur token mein madad kar sakti hoon.',
+    chat: { greet: 'Namaste ji!', how: 'Main theek hoon, shukriya poochhne ke liye.', thanks: 'Aapka swagat hai.', who: 'Main Seva hoon, Bina Line se. Main aapko sahi doctor tak bhejti hoon aur token deti hoon.', bye: 'Dhanyavaad. Apna khayal rakhiye.' },
     help: 'Maaf kijiye, main theek se samajh nahi paayi. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
     handoff: 'Iska jawab mere paas nahi hai. Main andaaza nahi lagaungi. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
     readback: (f) => `${f.name} ji, ${f.age} saal, ${durSe(f.duration)} ${f.symptomsHi}. Sahi hai?`,
@@ -159,6 +172,9 @@ export const SAY = {
     menu: 'No problem. Which of these is closest? Fever, stomach pain, headache, joint pain, ear nose or throat, eye, skin rash, or a period problem. Say it or tap below.',
     human: 'Of course. I am transferring your call to a human. A hospital staff member will speak with you.',
     unsure: 'All right. Your problem is not clear to me, so I will not guess. I am transferring your call to a human. A hospital staff member will speak with you.',
+    whatShort: 'Tell me, what is troubling you?',
+    offtopic: 'Sorry, I can only help with hospital registration and your token.',
+    chat: { greet: 'Hello!', how: 'I am well, thank you for asking.', thanks: 'You are welcome.', who: 'I am Seva from Bina Line. I send you to the right doctor and give you a token.', bye: 'Thank you. Take care.' },
     help: "Sorry, I couldn't understand. I'm transferring your call to a human. A hospital staff member will speak with you.",
     handoff: "I don't have an answer for this, and I won't guess. I'm transferring your call to a human. A hospital staff member will speak with you.",
     readback: (f) => `${f.name}, ${f.age} years, ${f.symptomsEn} for ${f.duration}. Is that correct?`,
@@ -178,6 +194,9 @@ export const SAY = {
     menu: 'Koi baat nahi. Inme se kaunsi problem hai? Fever, pet dard, sar dard, joint pain, kaan naak gala, aankh, skin, ya periods. Bol dijiye ya neeche tap kijiye.',
     human: 'Zaroor. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
     unsure: 'Theek hai. Aapki problem clear nahi hai, isliye main guess nahi karungi. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
+    whatShort: 'Bataiye, aapko kya problem hai?',
+    offtopic: 'Sorry, main sirf hospital registration aur token mein help kar sakti hoon.',
+    chat: { greet: 'Hello ji!', how: 'Main theek hoon, thank you poochhne ke liye.', thanks: 'Welcome ji.', who: 'Main Seva hoon, Bina Line se. Main aapko sahi doctor tak bhejti hoon aur token deti hoon.', bye: 'Thank you. Apna khayal rakhiye.' },
     help: 'Sorry, main theek se samajh nahi paayi. Main aapki call ek human ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
     handoff: 'Iska answer mere paas nahi hai, main guess nahi karungi. Main aapki call ek human ko transfer kar rahi hoon. Hospital staff aapse baat karenge.',
     readback: (f) => `${f.name} ji, ${f.age} years, ${durSe(f.duration)} ${f.symptomsMix}. Sahi hai?`,
@@ -190,6 +209,16 @@ const label = (keys, i) => keys.map((k) => SYMPTOMS.find((s) => s[0] === k)[i]).
 // lang picked from the tab is locked; without it the reply language follows how the patient speaks
 export function newSession(lang) {
   return { stage: 'intake', lang: lang || 'hi', lock: !!lang, f: { name: null, age: null, symptoms: [], duration: null, child: false }, fails: 0, history: [] };
+}
+
+// What Seva was asking before the small talk, so the conversation picks up where it left off
+const QUESTION_HOSPITAL = /opd|hospital|doctor|token|ward|lab|x-?ray|fee|ayushman|card|dawai|medicine/;
+function repromptFor(s) {
+  const L = SAY[s.lang];
+  if (s.stage === 'confirm') return L.readback(summary(s.f));
+  if (s.stage === 'correct') return L.whatWrong;
+  if (s.stage === 'intake' && !s.f.symptoms.length) return L.whatShort;
+  return ask(s, nextMissing(s.f)).say;
 }
 
 function nextMissing(f) {
@@ -255,6 +284,15 @@ export function turn(prev, text, parsed = null) {
 
   if (!c) return fail(s, SAY[s.lang].noise);
   if (HUMAN.test(c)) return { ...s, stage: 'help', say: SAY[s.lang].human, event: 'asked_human' };
+  if (!x.symptoms.length && !x.emergency) {
+    const kind = Object.keys(SMALL).find((k) => SMALL[k].test(c));
+    const off = !kind && OFFTOPIC.test(c) && !QUESTION_HOSPITAL.test(c);
+    if (kind || off) {
+      const L = SAY[s.lang], reprompt = repromptFor(s);
+      const reply = off ? L.offtopic : L.chat[kind];
+      return { ...s, say: `${reply} ${reprompt}`, chat: reply, reprompt, event: off ? 'offtopic' : 'chat', chatKind: kind || 'offtopic' }; // no failed try
+    }
+  }
   if (x.symptoms.length && UNSURE.test(c)) return { ...s, stage: 'help', say: SAY[s.lang].unsure, event: 'unsure' };
   // Complaint changed: one correction is fine; a second change means the patient is unsure -> human
   const changes = x.symptoms.length && s.f.symptoms.length && x.symptoms.some((k) => !s.f.symptoms.includes(k)) && (s.stage === 'correct' || s.stage === 'confirm' || SWITCH.test(c) || NO.test(c));
@@ -376,3 +414,4 @@ export function outbreak(patients, now = Date.now()) {
     .filter(([k, u]) => (count[k] || 0) >= Math.max(5, 2 * u)) // at least double the usual, and not a tiny number
     .map(([k, u]) => ({ key: k, label: SYMPTOMS.find((x) => x[0] === k)[4], count: count[k], usual: u, times: Math.round((count[k] / u) * 10) / 10 }));
 }
+

@@ -24,7 +24,7 @@ const D = {
   kaan: 'कान', gale: 'गले', naak: 'नाक', khujli: 'खुजली', daane: 'दाने', aankh: 'आँख', mahwari: 'माहवारी', wapas: 'वापस',
   sun: 'सुन', rahe: 'रहे', raha: 'रहा', number: 'नंबर', ward: 'वार्ड', dobara: 'दोबारा', suniye: 'सुनिए',
   // Hinglish fillers
-  aapke: 'आपके', screen: 'स्क्रीन', to: 'तो', apna: 'अपना', dekh: 'देख', lijiye: 'लीजिए', badal: 'बदल', sakte: 'सकते', saaf: 'साफ़', isliye: 'इसलिए', guess: 'गेस', zaroor: 'ज़रूर', gala: 'गला', kaunsi: 'कौन सी', inme: 'इनमें', dijiye: 'दीजिए', dabaiye: 'दबाइए', neeche: 'नीचे', bol: 'बोल', seva: 'सेवा', tabiyat: 'तबीयत', kharab: 'ख़राब',
+  aapke: 'आपके', swagat: 'स्वागत', poochhne: 'पूछने', shukriya: 'शुक्रिया', khayal: 'ख़याल', rakhiye: 'रखिए', deti: 'देती', madad: 'मदद', dhanyavaad: 'धन्यवाद', screen: 'स्क्रीन', to: 'तो', apna: 'अपना', dekh: 'देख', lijiye: 'लीजिए', badal: 'बदल', sakte: 'सकते', saaf: 'साफ़', isliye: 'इसलिए', guess: 'गेस', zaroor: 'ज़रूर', gala: 'गला', kaunsi: 'कौन सी', inme: 'इनमें', dijiye: 'दीजिए', dabaiye: 'दबाइए', neeche: 'नीचे', bol: 'बोल', seva: 'सेवा', tabiyat: 'तबीयत', kharab: 'ख़राब',
 };
 
 // Hindi voices read digits in English ("forty-seven"); Hindi numbers 0-99 are irregular, so they're listed.
