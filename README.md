@@ -1,0 +1,94 @@
+# Bina Line — a voice receptionist for government hospital OPDs
+
+**Seva**, Bina Line's assistant, is the front desk for walk-in patients. A patient **speaks** their problem in Hindi, English or Hinglish. Seva asks only for what is missing, checks for emergency signs, reads the details back, sends them to the right department and gives a **token and a time**. They skip the registration queue ("bina line" means "without a line"). Staff see a live queue, a doctor summary for each patient and an outbreak warning, and the waiting hall gets a token display.
+
+> Demo video: _add YouTube link_ · Pitch deck: _add PDF link_
+
+## Run it
+
+```bash
+docker compose up
+```
+
+Then open **http://localhost:3000** in **Chrome** (desktop or Android) and allow the microphone.
+
+- **No API keys, no accounts, no config file needed.** Everything runs in the containers.
+- First run: about **3 minutes** to build and start (measured on a clean machine, 4 CPU / 8 GB Docker). The biggest download is the official Ollama image (~6 GB). The small LLM (~1 GB) finishes downloading about 45 s later; until then the app runs on its built-in rules.
+- Speech-to-text uses Chrome's built-in recogniser, which needs an internet connection.
+
+| URL | Screen |
+|---|---|
+| http://localhost:3000 | **Patient**: talk to Seva |
+| http://localhost:3000/#staff | **Staff**: live queue, doctor summaries, outbreak warning |
+| http://localhost:3000/#display | **Waiting-hall TV**: token being called per department |
+
+**Demo without a microphone:** click **Demo** in the header and pick a scripted case (fever, child, emergency, correction, hospital question, handoff, Hinglish…). On the staff page, **Demo: fever surge** shows the outbreak warning.
+
+### Services
+
+| Service | What | Image |
+|---|---|---|
+| `web` | The app (React + Vite) on port 3000 | built from `./Dockerfile` |
+| `tts` | Seva's voice: Kokoro-82M (Apache 2.0), CPU only, model built into the image | built from `./tts` |
+| `ollama` | Local LLM server | `ollama/ollama` |
+| `model-pull` | Downloads the LLM once, then exits | `ollama/ollama` |
+
+## Environment variables
+
+All optional. `docker compose up` works with none set.
+
+| Name | Default | What |
+|---|---|---|
+| `OLLAMA_MODEL` | `qwen2.5:1.5b` | Ollama model to use (Apache 2.0). |
+| `OLLAMA_URL` | set by compose | Where the app reaches Ollama. Leave unset with `npm run dev` to run on rules only. |
+| `TTS_URL` | set by compose | Where the app reaches the voice service. Leave unset to use the browser's voice. |
+
+The project uses no API keys or other credentials.
+
+## How it works
+
+```
+Patient speaks ─▶ Chrome speech-to-text (hi-IN / en-IN) ─▶ Devanagari → Roman Hindi (translit.js)
+   ─▶ rules (engine.js): symptoms, emergencies, name/age/duration   ◀─ small LLM (Ollama) may only fill name/age/duration
+   ─▶ conversation state machine ─▶ token + queue (store.js) ─▶ staff dashboard / hall display
+   ─▶ Seva's reply ─▶ Kokoro voice (tts/server.py) or browser voice as fallback
+```
+
+- **Understanding is rule-based on purpose.** Symptoms, departments and emergencies come only from tested rules (`extract()` in `src/engine.js`). They cover spelling variants and everyday phrases: "kapkapi chhoot rahi hai" (fever), "haalat jharjhar ho rahi hai" (weakness), "jee machal raha hai" (stomach). Qwen2.5 1.5B may only fill a missing name, age or duration, or *raise* an emergency, never clear one or add a symptom. We tested this: it invented symptoms in 5 of 9 sentences that had none.
+- **Departments:** a fixed complaint → department table (General Medicine, Paediatrics, Orthopaedics, ENT, Gynaecology, Skin, Eye). Under 14 → Paediatrics. Staff can change any routing.
+- **Emergencies:** chest pain, breathlessness, fainting, stroke signs, heavy bleeding, pregnancy with pain or bleeding, "dil baitha ja raha"… → full red screen and a red flag on the dashboard.
+- **Never guesses. Hands over to a human when:**
+  - the patient asks for a person ("insaan se baat karni hai");
+  - a hospital question isn't in the knowledge base;
+  - the patient is unsure ("shayad bukhaar hai, ya kuch aur") or changes the complaint twice;
+  - it still can't tell what the problem is after offering a picture list of choices.
+
+  Handed-over patients join the staff queue in arrival order, so asking for a human is never a way to jump the queue.
+- **Never names a diagnosis or medicine.**
+- **Hospital questions** (timings, fees, Ayushman card, lab, X-ray…) are answered word for word from `src/knowledge.js` (sample data). The LLM never writes an answer.
+- **Names:** Chrome's English recogniser mangles Indian names, so Seva always listens for the name in Hindi mode and converts it to the usual English spelling ("श्रेय श्रीवास्तव" → Shrey Srivastava). The patient can fix it on the token card, or staff can fix it on the dashboard.
+- **Voice:** Kokoro-82M through ONNX (92 MB int8 model, no PyTorch), 0.25–0.55 s per sentence, cached repeats ~2 ms. Hindi numbers and times are spoken as Hindi words. If the voice service is down, the browser's voice takes over.
+- **Languages:** Hindi / English / Hinglish tabs set the mic and reply language.
+- **Outbreak warning:** the dashboard warns when today's count of one complaint is at least double this OPD's usual and at least 5. The "usual" counts are sample numbers; a real hospital would use its own last 4 weeks.
+- **UI:** WhatsApp-style chat, progress steps, read-aloud on every message, works at 360 px. Research and rules are in [design.md](design.md).
+
+## Tests
+
+```bash
+npm install && npm test
+```
+
+19 test suites run in plain Node. They cover conversations, emergencies, the "nahi" correction, Devanagari input, everyday phrases, substring traps (e.g. "Rashmi" ≠ rash), the LLM guardrails, handoffs, names, outbreaks, OPD slot times and Hindi number speech.
+
+Without Docker: `npm install && npm run dev` (rules only, browser voice).
+
+## Limits (prototype)
+
+- The queue lives in the browser (`localStorage`), so patient, staff and display tabs must be on the same machine. A real deployment needs a small shared backend.
+- Speech-to-text needs internet (Chrome sends audio to Google). An on-device recogniser is on the roadmap.
+- Hospital facts, usual outbreak counts and seeded patients are sample data.
+- Tested by voice on desktop Chrome; Android Chrome not yet tested on a real phone.
+
+## Licences
+
+Code: MIT (see [LICENSE](LICENSE)). Qwen2.5 1.5B: Apache 2.0. Kokoro-82M: Apache 2.0.

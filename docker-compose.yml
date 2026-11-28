@@ -1,0 +1,30 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+  model-pull:
+    # downloads the LLM once (~1 GB) so `docker compose up` needs no extra steps
+    image: ollama/ollama:latest
+    environment:
+      - OLLAMA_HOST=ollama:11434
+    entrypoint: ["sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull ${OLLAMA_MODEL:-qwen2.5:1.5b}"]
+    depends_on:
+      - ollama
+  tts:
+    # Kokoro-82M Hindi voice (Apache 2.0), CPU only; model is built into the image
+    build: ./tts
+  web:
+    build:
+      context: .
+      args:
+        OLLAMA_URL: http://ollama:11434
+        OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+        TTS_URL: http://tts:8880
+    ports:
+      - "3000:3000"
+    depends_on:
+      - ollama
+      - tts
+volumes:
+  ollama: {}
