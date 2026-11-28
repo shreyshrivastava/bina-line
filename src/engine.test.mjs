@@ -44,7 +44,7 @@ assert.equal(detectLang('Mujhe fever hai since Monday'),'hinglish');
 assert.equal(detectLang('Do din se bukhaar hai aur sar mein dard hai'),'hi');
 assert.equal(detectLang('Ear paining for one week, sir'),'en');
 s = run(['Mujhe fever hai since Monday aur body pain bhi hai', 'Neha', '31', 'haan']); assert.equal(s.lang,'hinglish'); assert.equal(s.event,'register');
-s = run(['Mujhe fever hai since Monday aur body pain bhi hai', 'Neha', '31']); assert.match(s.say,/years, .*Sahi hai/);
+s = run(['Mujhe fever hai since Monday aur body pain bhi hai', 'Neha', '31']); assert.match(s.say,/years hai, .*Kya aapki information sahi hai/);
 console.log('KB+HANDOFF+HINGLISH PASS');
 // LLM invents a symptom for an off-topic question: must still hand off
 { const q = 'Kya yahan MRI free mein hota hai?'; const t = turn(newSession(), q, mergeLLM(extract(q), { symptoms: ['weakness'], name: null }));
@@ -227,4 +227,27 @@ import { toSpeech } from './voice.js';
     && code.event === 'offtopic' && cricket.event === 'offtopic' && /registration/.test(code.say)
     && real.f.symptoms.includes('fever') && real.stage === 'ask_name' && many.stage === 'intake' && many.fails === 0;
   console.log(ok ? 'SMALL TALK PASS' : `SMALL TALK FAIL ${JSON.stringify([hi.event, midName.f.name, midName.stage, code.event, cricket.event, real.stage, many.stage, many.fails])}`);
+}
+
+// Names are spoken in Hindi script, not read letter by letter
+{
+  const { toSpeech, nameToDeva } = await import('./voice.js');
+  const a = toSpeech('Shrey Srivastava ji, 25 saal. Sahi hai?', 'hi'), b = toSpeech('Aapka token 47 hai. General Medicine.', 'hi');
+  const ok = a.startsWith('श्रेय श्रीवास्तव जी') && b.includes('टोकन') && b.includes('जनरल मेडिसिन') && nameToDeva('Sunita') === 'सुनीता'
+    && nameToDeva('Kavita') === 'कविता' && nameToDeva('Mohan') === 'मोहन' && nameToDeva('Pankaj') === 'पंकज' && nameToDeva('Ankit') === 'अंकित' && toSpeech('Shrey Srivastava', 'en') === 'Shrey Srivastava';
+  console.log(ok ? 'NAME VOICE PASS' : `NAME VOICE FAIL ${a} | ${b} | ${['Kavita', 'Mohan', 'Pankaj'].map(nameToDeva)}`);
+}
+
+// No English letters ever reach the Hindi voice (they cause a language switch heard as a stray "n")
+{
+  const { SAY, summary, CHOICES } = await import('./engine.js'); const { KB } = await import('./knowledge.js'); const { toSpeech } = await import('./voice.js');
+  const f = summary({ name: 'Shrey Srivastava', age: 54, duration: 'do din', symptoms: ['fever', 'headache', 'knee', 'ear', 'eye', 'skin', 'period', 'stomach', 'cough', 'unwell'] });
+  const t = { token: 142, dept: 'General Medicine', timeHi: 'Somvar ko 8:20 baje' };
+  const roman = [];
+  for (const l of ['hi', 'hinglish']) {
+    const lines = [...Object.values(SAY[l]).flatMap((v) => (typeof v === 'string' ? [v] : typeof v === 'object' ? Object.values(v) : [v(v === SAY[l].token ? t : f)])), ...KB.map((e) => e[l]), ...CHOICES[l], 'Orthopaedics Paediatrics ENT Gynaecology OPD X-ray Pankaj'];
+    for (const x of lines) { const sp = toSpeech(x, l); if (/[A-Za-z]/.test(sp)) roman.push(sp); }
+  }
+  const greet = toSpeech(SAY.hinglish.greet, 'hinglish');
+  console.log(!roman.length && greet.includes('आपको क्या प्रॉब्लम है') && greet.includes('लैंग्वेज') ? 'NO ROMAN IN HINDI VOICE PASS' : `NO ROMAN FAIL ${roman.slice(0, 3).join(' | ')} | ${greet}`);
 }

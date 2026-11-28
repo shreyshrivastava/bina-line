@@ -158,7 +158,7 @@ function Patient() {
 
   function micChrome() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Is browser mein mic nahi chalta. Neeche likh kar bhejiye. (Use Chrome for voice.)' }]); return; }
+    if (!SR) { setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Kshama kijiye, is browser mein mic kaam nahi karta. Kripya neeche likhkar bhejiye. (Please use Chrome for voice.)' }]); return; }
     stopSpeaking(); // never listen while Bina Line is talking
     const r = new SR(); rec.current = r;
     // Chrome's English recogniser mangles Indian names ("Shrey G. Vastava"); Hindi gets them right
@@ -178,15 +178,15 @@ function Patient() {
       setLive('');
       // mic problems are not the patient's fault: explain and don't count them as a failed try
       const MIC_ERR = {
-        'not-allowed': 'Mic ki permission band hai. Address bar mein taale ya mic ke nishaan ko dabakar Microphone "Allow" kijiye. (Mac: System Settings → Privacy → Microphone → Chrome on karein.)',
-        'service-not-allowed': 'Mic ki permission band hai. Address bar mein taale ke nishaan ko dabakar Microphone "Allow" kijiye.',
-        'audio-capture': 'Koi microphone nahi mila. Mic lagaiye ya neeche likh kar bhejiye.',
-        network: 'Awaaz pehchanne ke liye internet chahiye (Chrome ki speech service). Internet check kijiye ya neeche likhiye.',
+        'not-allowed': 'Kshama kijiye, mic ki permission band hai. Kripya address bar mein taale ya mic ke nishaan ko dabakar Microphone "Allow" kijiye. (Mac: System Settings → Privacy → Microphone → Chrome on karein.)',
+        'service-not-allowed': 'Kshama kijiye, mic ki permission band hai. Kripya address bar mein taale ke nishaan ko dabakar Microphone "Allow" kijiye.',
+        'audio-capture': 'Kshama kijiye, koi microphone nahi mila. Kripya mic lagaiye, ya neeche likhkar bhejiye.',
+        network: 'Kshama kijiye, awaaz pehchanne ke liye internet chahiye. Kripya internet jaanch lijiye, ya neeche likhkar bhejiye.',
       };
       if (MIC_ERR[err]) { voiceMode.current = false; setLog((l) => [...l, { t: Date.now(), who: 'bina', text: MIC_ERR[err] }]); return; }
       if (err === 'aborted') return;
       // silence is not a wrong answer: ask them to tap and speak, don't count a failed try
-      if (!final.trim()) { voiceMode.current = false; setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Kuch sunai nahi diya. Hare mic button ko dabaiye aur boliye. · I did not hear anything. Tap the green mic and speak.' }]); return; }
+      if (!final.trim()) { voiceMode.current = false; setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Kshama kijiye, kuch sunai nahi diya. Kripya hare mic button ko dabakar boliye. · Sorry, I did not hear anything. Please tap the green mic and speak.' }]); return; }
       setBusy(true); await handle(final); setBusy(false);
       listenNext();
     }
@@ -322,7 +322,7 @@ function Patient() {
                 </form>
               )}
               <p className="text-xl mt-1">{lang === 'en' ? `${ticket.ahead ?? 0} people ahead of you` : `Aapke aage ${ticket.ahead ?? 0} log`}</p>
-              <p className="text-xl">{lang === 'en' ? `Come at about ${ticket.timeEn}` : `Lagbhag ${ticket.timeHi} aayiye`}</p>
+              <p className="text-xl">{lang === 'en' ? `Please come at about ${ticket.timeEn}` : `Kripya lagbhag ${ticket.timeHi} aaiye`}</p>
             </div>
             <div className="grid grid-cols-2 divide-x text-[#075E54] font-bold text-lg">
               <button className="min-h-[52px] flex items-center justify-center gap-2 cursor-pointer hover:bg-green-50" onClick={() => speak(SAY[lang].token(ticket), lang)}><SpeakerIcon className="w-6 h-6" />Dobara suniye</button>
