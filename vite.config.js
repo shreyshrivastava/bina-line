@@ -6,7 +6,7 @@ const OLLAMA_URL = process.env.OLLAMA_URL
 const TTS_URL = process.env.TTS_URL // Kokoro voice service; without it the browser voice is used
 const proxy = {
   ...(OLLAMA_URL && { '/ollama': { target: OLLAMA_URL, changeOrigin: true, rewrite: (p) => p.replace(/^\/ollama/, '') } }),
-  ...(TTS_URL && { '/tts': { target: TTS_URL, changeOrigin: true } }),
+  ...(TTS_URL && { '/tts': { target: TTS_URL, changeOrigin: true }, '/stt': { target: TTS_URL, changeOrigin: true } }), // voice service also proxies Wispr Flow
 }
 
 export default defineConfig({

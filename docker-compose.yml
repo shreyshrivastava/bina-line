@@ -12,8 +12,11 @@ services:
     depends_on:
       - ollama
   tts:
-    # Kokoro-82M Hindi voice (Apache 2.0), CPU only; model is built into the image
+    # Kokoro-82M Hindi voice (Apache 2.0), CPU only; model is built into the image.
+    # Optional Wispr Flow speech-to-text: set WISPR_API_KEY to turn it on; empty = Chrome's recogniser.
     build: ./tts
+    environment:
+      - WISPR_API_KEY=${WISPR_API_KEY:-}
   web:
     build:
       context: .

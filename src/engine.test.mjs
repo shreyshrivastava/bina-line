@@ -201,3 +201,14 @@ import { toSpeech } from './voice.js';
   const bad = Object.entries(want).map(([t, n]) => [t, n, turn(turn(newSession('hi'), 'bukhaar hai'), t).f.name]).filter(([, n, got]) => n !== got);
   console.log(bad.length ? `NAMES FAIL ${JSON.stringify(bad)}` : 'NAMES PASS');
 }
+
+// Wispr Flow audio: 16 kHz mono 16-bit WAV, base64
+{
+  const { encodeWav, toBase64 } = await import('./stt.js');
+  const w = encodeWav(new Float32Array([0, 0.5, -1, 2]));
+  const v = new DataView(w.buffer), tag = (o) => String.fromCharCode(...w.slice(o, o + 4));
+  const ok = tag(0) === 'RIFF' && tag(8) === 'WAVE' && tag(36) === 'data' && v.getUint32(24, true) === 16000 && v.getUint16(22, true) === 1
+    && v.getUint16(34, true) === 16 && v.getUint32(40, true) === 8 && w.length === 52 && v.getInt16(48, true) === -32767 && v.getInt16(50, true) === 32767
+    && Buffer.from(toBase64(w), 'base64').equals(Buffer.from(w));
+  console.log(ok ? 'WISPR WAV PASS' : 'WISPR WAV FAIL');
+}

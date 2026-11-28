@@ -42,18 +42,20 @@ All optional. `docker compose up` works with none set.
 | `OLLAMA_MODEL` | `qwen2.5:1.5b` | Ollama model to use (Apache 2.0). |
 | `OLLAMA_URL` | set by compose | Where the app reaches Ollama. Leave unset with `npm run dev` to run on rules only. |
 | `TTS_URL` | set by compose | Where the app reaches the voice service. Leave unset to use the browser's voice. |
+| `WISPR_API_KEY` | empty | **Optional.** Turns on [Wispr Flow](https://api-docs.wisprflow.ai) speech-to-text. Empty = Chrome's built-in recogniser. Run `WISPR_API_KEY=fl-... docker compose up`. |
 
-The project uses no API keys or other credentials.
+Nothing needs a key to run. The only key the project knows about is the optional Wispr Flow one, and it stays on the server.
 
 ## How it works
 
 ```
-Patient speaks ─▶ Chrome speech-to-text (hi-IN / en-IN) ─▶ Devanagari → Roman Hindi (translit.js)
+Patient speaks ─▶ Wispr Flow (if WISPR_API_KEY is set) or Chrome speech-to-text ─▶ Devanagari → Roman Hindi (translit.js)
    ─▶ rules (engine.js): symptoms, emergencies, name/age/duration   ◀─ small LLM (Ollama) may only fill name/age/duration
    ─▶ conversation state machine ─▶ token + queue (store.js) ─▶ staff dashboard / hall display
    ─▶ Seva's reply ─▶ Kokoro voice (tts/server.py) or browser voice as fallback
 ```
 
+- **Speech-to-text: Wispr Flow, with Chrome as fallback.** With `WISPR_API_KEY` set, the browser records each answer (it stops after 1.2 s of quiet), converts it to the 16 kHz mono WAV that Wispr's API expects (`src/stt.js`), and sends it to our own voice service. That service adds the key and calls Wispr Flow's transcription API (`tts/server.py`, `POST /stt`), so the key never reaches the browser. The request includes the language from the tab (`hi`, `en`, or both for Hinglish; Hindi when asking the name) and a `dictionary_context` of common Indian names and OPD words, so names like "Srivastava" come out right. If Wispr is unreachable or returns an error, the app switches to Chrome's recogniser for the rest of the session. The transcript is never logged. *Status: built to Wispr's published API docs; not yet tested against the live API, because API access is invite-only.*
 - **Understanding is rule-based on purpose.** Symptoms, departments and emergencies come only from tested rules (`extract()` in `src/engine.js`). They cover spelling variants and everyday phrases: "kapkapi chhoot rahi hai" (fever), "haalat jharjhar ho rahi hai" (weakness), "jee machal raha hai" (stomach). Qwen2.5 1.5B may only fill a missing name, age or duration, or *raise* an emergency, never clear one or add a symptom. We tested this: it invented symptoms in 5 of 9 sentences that had none.
 - **Departments:** a fixed complaint → department table (General Medicine, Paediatrics, Orthopaedics, ENT, Gynaecology, Skin, Eye). Under 14 → Paediatrics. Staff can change any routing.
 - **Emergencies:** chest pain, breathlessness, fainting, stroke signs, heavy bleeding, pregnancy with pain or bleeding, "dil baitha ja raha"… → full red screen and a red flag on the dashboard.

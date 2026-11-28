@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { newSession, turn, summary, extract, SAY, DEPTS, llmPrompt, mergeLLM, fmtSlot, outbreak, nameSpell } from './engine.js';
 import { useQueue, addPatient, update, rename, callNext, resetQueue } from './store.js';
 import { toSpeech, pickVoice, sentences } from './voice.js';
+import { sttEnabled, recordAnswer, transcribe } from './stt.js';
 
 /* global __OLLAMA__, __OLLAMA_MODEL__, __TTS__ */
 let llmUp = __OLLAMA__; // set at build time when OLLAMA_URL exists; turned off after the first failure
@@ -31,6 +32,7 @@ function speakOne(synth, text, lang) {
   });
 }
 // Kokoro voice (Docker service). Each sentence is fetched while the previous one plays.
+let sttUp = null; // Wispr Flow: checked once (null = not checked yet), off after any failure
 let ttsUp = __TTS__; // turned off for this page load after a failure; browser voice takes over
 let playing = null, speakId = 0;
 const fetchTTS = (text, lang) => fetch('/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }), signal: AbortSignal.timeout(4000) })
@@ -127,19 +129,53 @@ function Patient() {
     } else if (n.say) await binaSays(n.say, n.lang);
   }
 
-  function mic() {
+  async function mic() {
+    if (listeningRef.current) { rec.current?.stop(); return; }
+    if (sttUp === null) sttUp = await sttEnabled();
+    if (sttUp) return micWispr();
+    micChrome();
+  }
+
+  // Wispr Flow path: record one answer, send to our server, which calls Wispr with the key
+  async function micWispr() {
+    stopSpeaking();
+    const lang = sRef.current.stage === 'ask_name' ? 'name' : uiLang;
+    const r = recordAnswer(); rec.current = r;
+    setListening(true); listeningRef.current = true; setLive('');
+    let text = '', err = null;
+    try {
+      const audio = await r.promise;
+      setListening(false); listeningRef.current = false;
+      if (audio) { setLive('…'); text = await transcribe(audio, lang); }
+    } catch (e) {
+      setListening(false); listeningRef.current = false;
+      if (e?.name === 'NotAllowedError') err = 'not-allowed';
+      else if (e?.name === 'NotFoundError') err = 'audio-capture';
+      else { sttUp = false; setLive(''); return micChrome(); } // Wispr unreachable or failed: Chrome's recogniser takes over
+    }
+    finishListening(text, err);
+  }
+
+  function micChrome() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Is browser mein mic nahi chalta. Neeche likh kar bhejiye. (Use Chrome for voice.)' }]); return; }
-    if (listeningRef.current) { rec.current?.stop(); return; }
     stopSpeaking(); // never listen while Bina Line is talking
     const r = new SR(); rec.current = r;
-    r.lang = sRef.current.stage === 'ask_name' ? 'hi-IN' : micLang; // Chrome's English recogniser mangles Indian names ("Shrey G. Vastava"); Hindi gets them right r.interimResults = true; r.continuous = false;
+    // Chrome's English recogniser mangles Indian names ("Shrey G. Vastava"); Hindi gets them right
+    r.lang = sRef.current.stage === 'ask_name' ? 'hi-IN' : micLang;
+    r.interimResults = true; r.continuous = false;
     let final = ''; // last heard text, even if Chrome never marked it final
     r.onresult = (e) => { let t = ''; for (const res of e.results) t += res[0].transcript; setLive(t); final = t; };
     let err = null;
     r.onerror = (e) => { err = e.error; };
-    r.onend = async () => {
-      setListening(false); listeningRef.current = false; setLive('');
+    r.onend = () => { setListening(false); listeningRef.current = false; finishListening(final, err); };
+    setListening(true); listeningRef.current = true; setLive('');
+    try { r.start(); } catch { setListening(false); listeningRef.current = false; }
+  }
+
+  async function finishListening(final, err) {
+    {
+      setLive('');
       // mic problems are not the patient's fault: explain and don't count them as a failed try
       const MIC_ERR = {
         'not-allowed': 'Mic ki permission band hai. Address bar mein taale ya mic ke nishaan ko dabakar Microphone "Allow" kijiye. (Mac: System Settings → Privacy → Microphone → Chrome on karein.)',
@@ -153,9 +189,7 @@ function Patient() {
       if (!final.trim()) { voiceMode.current = false; setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Kuch sunai nahi diya. Hare mic button ko dabaiye aur boliye. · I did not hear anything. Tap the green mic and speak.' }]); return; }
       setBusy(true); await handle(final); setBusy(false);
       listenNext();
-    };
-    setListening(true); listeningRef.current = true; setLive('');
-    try { r.start(); } catch { setListening(false); }
+    }
   }
   // Hands-free: after Bina Line asks something, start listening on its own
   const voiceMode = useRef(false);
