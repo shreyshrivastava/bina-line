@@ -96,12 +96,15 @@ const devaWord = (w) => D[w.toLowerCase()] || EN_D[w.toLowerCase()]
   || (/^[A-Z]{2,4}$/.test(w) || w === 'X' ? [...w].map((c) => LETTER_D[c]).join('') : nameToDeva(w)); // OPD, ENT, ID, X-ray; else spell by sound
 
 export function toSpeech(text, lang) {
-  if (lang === 'en') return text;
-  return text
+  if (lang === 'en') return text.replace(/\bnamaste\b/gi, 'Namastay'); // English voice drops a final "e": "Namaste" came out as "namast"
+  return toDeva(text
     .replace(/\b(\d{1,2}):(\d{2})( baje)?/g, (_, h, m) => (+m ? `${hiNum(h)} बजकर ${hiNum(m)} मिनट` : `${hiNum(h)} बजे`))
-    .replace(/\d+/g, hiNum)
-    .replace(/\bmain gate\b/gi, 'मेन गेट').replace(/[A-Za-z]+/g, devaWord);
+    .replace(/\d+/g, hiNum));
 }
+
+const toDeva = (text) => text.replace(/\bmain gate\b/gi, 'मेन गेट').replace(/[A-Za-z]+/g, devaWord);
+// What the Hindi tab shows: the same Hindi script the voice gets, but numbers stay as digits and sentences end with "।"
+export const toHindiScript = (text) => toDeva(text).replace(/\.(\s|$)/g, '।$1');
 
 // Prefer the most natural installed voice: network/neural voices first, then any voice for the language.
 export function pickVoice(voices, lang) {

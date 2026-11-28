@@ -251,3 +251,10 @@ import { toSpeech } from './voice.js';
   const greet = toSpeech(SAY.hinglish.greet, 'hinglish');
   console.log(!roman.length && greet.includes('आपको क्या प्रॉब्लम है') && greet.includes('लैंग्वेज') ? 'NO ROMAN IN HINDI VOICE PASS' : `NO ROMAN FAIL ${roman.slice(0, 3).join(' | ')} | ${greet}`);
 }
+
+// English voice says the end of "Namaste"
+{
+  const { toSpeech } = await import('./voice.js');
+  const e = toSpeech('Namaste, I am Seva from Bina Line.', 'en');
+  console.log(e.startsWith('Namastay, I am Seva') && toSpeech('Namaste', 'hi') === 'नमस्ते' ? 'NAMASTE EN PASS' : `NAMASTE EN FAIL ${e}`);
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { newSession, turn, summary, extract, SAY, DEPTS, llmPrompt, mergeLLM, fmtSlot, outbreak, nameSpell } from './engine.js';
 import { useQueue, addPatient, update, rename, callNext, resetQueue } from './store.js';
-import { toSpeech, pickVoice, sentences } from './voice.js';
+import { toSpeech, pickVoice, sentences, toHindiScript, nameToDeva } from './voice.js';
 import { sttEnabled, recordAnswer, transcribe } from './stt.js';
 
 /* global __OLLAMA__, __OLLAMA_MODEL__, __TTS__ */
@@ -107,6 +107,8 @@ function Patient() {
   const listeningRef = useRef(false); // mic() also runs from timers, where the listening state is stale
   const sRef = useRef(s); sRef.current = s;
 
+  const T = UI[log.length ? s.lang : uiLang]; // conversation language once started (demo cases pick their own)
+  const micSay = (key) => setLog((l) => [...l, { t: Date.now(), who: 'bina', text: UI[sRef.current.lang].mic[key], lang: sRef.current.lang, raw: true }]);
   const binaSays = async (text, lang) => { setLog((l) => [...l, { t: Date.now(), who: 'bina', text, lang }]); await speak(text, lang); };
 
   async function handle(text) {
@@ -158,7 +160,7 @@ function Patient() {
 
   function micChrome() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Kshama kijiye, is browser mein mic kaam nahi karta. Kripya neeche likhkar bhejiye. (Please use Chrome for voice.)' }]); return; }
+    if (!SR) { micSay('browser'); return; }
     stopSpeaking(); // never listen while Bina Line is talking
     const r = new SR(); rec.current = r;
     // Chrome's English recogniser mangles Indian names ("Shrey G. Vastava"); Hindi gets them right
@@ -177,16 +179,10 @@ function Patient() {
     {
       setLive('');
       // mic problems are not the patient's fault: explain and don't count them as a failed try
-      const MIC_ERR = {
-        'not-allowed': 'Kshama kijiye, mic ki permission band hai. Kripya address bar mein taale ya mic ke nishaan ko dabakar Microphone "Allow" kijiye. (Mac: System Settings → Privacy → Microphone → Chrome on karein.)',
-        'service-not-allowed': 'Kshama kijiye, mic ki permission band hai. Kripya address bar mein taale ke nishaan ko dabakar Microphone "Allow" kijiye.',
-        'audio-capture': 'Kshama kijiye, koi microphone nahi mila. Kripya mic lagaiye, ya neeche likhkar bhejiye.',
-        network: 'Kshama kijiye, awaaz pehchanne ke liye internet chahiye. Kripya internet jaanch lijiye, ya neeche likhkar bhejiye.',
-      };
-      if (MIC_ERR[err]) { voiceMode.current = false; setLog((l) => [...l, { t: Date.now(), who: 'bina', text: MIC_ERR[err] }]); return; }
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(err)) { voiceMode.current = false; micSay(err); return; }
       if (err === 'aborted') return;
       // silence is not a wrong answer: ask them to tap and speak, don't count a failed try
-      if (!final.trim()) { voiceMode.current = false; setLog((l) => [...l, { t: Date.now(), who: 'bina', text: 'Kshama kijiye, kuch sunai nahi diya. Kripya hare mic button ko dabakar boliye. · Sorry, I did not hear anything. Please tap the green mic and speak.' }]); return; }
+      if (!final.trim()) { voiceMode.current = false; micSay('silence'); return; }
       setBusy(true); await handle(final); setBusy(false);
       listenNext();
     }
@@ -217,15 +213,15 @@ function Patient() {
   if (s.stage === 'emergency') return (
     <div className="fixed inset-0 z-50 bg-red-600 text-white flex flex-col items-center justify-center p-6 text-center gap-6" role="alert">
       <Alert className="w-24 h-24" />
-      <p className="text-4xl font-extrabold leading-tight">Yeh emergency ho sakti hai.</p>
-      <p className="text-3xl font-bold">Turant emergency ward jaiye.</p>
-      <p className="text-xl">Staff ko bata diya gaya hai. · Staff have been told.</p>
-      <button className="mt-6 bg-white text-red-700 text-2xl font-bold rounded-2xl px-8 py-4" onClick={() => start()}>Wapas · Back</button>
+      <p className="text-4xl font-extrabold leading-tight">{T.emergency[0]}</p>
+      <p className="text-3xl font-bold">{T.emergency[1]}</p>
+      <p className="text-xl">{T.emergency[2]}</p>
+      <button className="mt-6 bg-white text-red-700 text-2xl font-bold rounded-2xl px-8 py-4" onClick={() => start()}>{T.emergency[3]}</button>
     </div>
   );
 
   const lang = s.lang;
-  const status = listening ? (uiLang === 'en' ? 'listening…' : 'sun rahi hai…') : busy ? (uiLang === 'en' ? 'speaking…' : 'bol rahi hai…') : 'online';
+  const status = listening ? T.listening : busy ? T.speaking : T.online;
   const send = (e) => { e.preventDefault(); if (!typed.trim()) return tapMic(); voiceMode.current = false; rec.current?.abort?.(); const t = typed; setTyped(''); if (!log.length) return; handle(t); };
   const hm = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
   const ended = ticket || s.stage === 'help';
@@ -241,7 +237,7 @@ function Patient() {
       <div className="flex items-center gap-3 bg-[#075E54] text-white px-3 py-2">
         <div className="w-11 h-11 rounded-full bg-white text-[#075E54] flex items-center justify-center font-black text-lg" aria-hidden>S</div>
         <div className="flex-1 min-w-0">
-          <p className="font-bold text-lg leading-tight">Seva · Bina Line OPD</p>
+          <p className="font-bold text-lg leading-tight">{T.title}</p>
           <p className="text-sm text-green-100" aria-live="polite">{status}</p>
         </div>
       </div>
@@ -253,7 +249,7 @@ function Patient() {
       </div>
 
       <ol className="flex items-center justify-between gap-0.5 px-2 py-2 bg-white text-xs sm:text-sm whitespace-nowrap" aria-label="Progress">
-        {STEPS[uiLang].map((label, i) => {
+        {T.steps.map((label, i) => {
           const at = ticket ? 4 : !s.f.symptoms.length ? 0 : !s.f.name ? 1 : s.f.age == null ? 2 : !s.f.duration ? 3 : 4;
           const done = i < at || !!ticket;
           return (
@@ -269,19 +265,19 @@ function Patient() {
         {!log.length && (
           <div className="m-auto text-center flex flex-col items-center gap-4">
             <p className="bg-[#fff5c4] text-stone-800 text-base rounded-lg px-3 py-2 shadow-sm">
-              {uiLang === 'en' ? 'Tap and tell us your problem. No typing needed.' : uiLang === 'hinglish' ? 'Tap karke apni problem boliye. Typing ki zarurat nahi.' : 'Dabaiye aur apni takleef boliye. Likhne ki zarurat nahi.'}
+              {T.hint}
             </p>
             <button onClick={() => start()} disabled={busy}
               className="w-40 h-40 rounded-full bg-[#25D366] hover:bg-[#1ebe5b] text-white shadow-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors duration-200 focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#075E54]"
               aria-label="Start / shuru karein">
               <MicIcon className="w-14 h-14" />
-              <span className="text-2xl font-extrabold">{uiLang === 'en' ? 'Start' : 'Shuru'}</span>
+              <span className="text-2xl font-extrabold">{T.start}</span>
             </button>
           </div>
         )}
         {log.map((m, i) => (
           <div key={i} className={`max-w-[85%] rounded-lg px-3 pt-2 pb-1 shadow-sm text-lg leading-relaxed ${m.who === 'bina' ? 'self-start bg-white rounded-tl-none' : 'self-end bg-[#d9fdd3] rounded-tr-none'}`}>
-            <p className="text-stone-900">{m.text}</p>
+            <p className="text-stone-900">{m.who === 'bina' && m.lang === 'hi' && !m.raw ? toHindiScript(m.text) : m.text}</p>
             <div className="flex items-center justify-between gap-2 min-h-[24px]">
               {m.who === 'bina' ? (
                 <button onClick={() => speak(m.text, m.lang || lang)} aria-label="Read aloud / dobara suniye"
@@ -295,45 +291,45 @@ function Patient() {
           <div className="flex flex-wrap gap-2" aria-label="Choices">
             {s.choices.map((c, i) => (
               <button key={c} onClick={() => { voiceMode.current = false; rec.current?.abort?.(); handle(c); }}
-                className="min-h-[44px] px-4 rounded-full bg-white border-2 border-[#25D366] text-[#075E54] text-lg font-semibold cursor-pointer hover:bg-green-50 flex items-center gap-2">{(() => { const P = PICS[i]; return <P className="w-6 h-6 shrink-0" />; })()}{c}</button>
+                className="min-h-[44px] px-4 rounded-full bg-white border-2 border-[#25D366] text-[#075E54] text-lg font-semibold cursor-pointer hover:bg-green-50 flex items-center gap-2">{(() => { const P = PICS[i]; return <P className="w-6 h-6 shrink-0" />; })()}{s.lang === 'hi' ? toHindiScript(c) : c}</button>
             ))}
           </div>
         )}
-        {listening && !live && <div className="self-end rounded-full px-4 py-2 bg-red-50 border-2 border-red-300 text-red-700 text-lg font-semibold flex items-center gap-2"><MicIcon className="w-5 h-5" />{uiLang === 'en' ? 'Listening… speak now' : 'Sun rahi hoon… boliye'}</div>}
+        {listening && !live && <div className="self-end rounded-full px-4 py-2 bg-red-50 border-2 border-red-300 text-red-700 text-lg font-semibold flex items-center gap-2"><MicIcon className="w-5 h-5" />{T.pill}</div>}
         {live && <div className="self-end max-w-[85%] rounded-lg rounded-tr-none px-3 py-2 bg-[#d9fdd3]/70 italic text-lg text-stone-700">{live}…</div>}
         {ticket && (
           <div className="self-start w-[85%] rounded-lg rounded-tl-none bg-white shadow-sm overflow-hidden">
             <div className="bg-[#075E54] text-white text-center p-4">
-              <p className="text-lg font-semibold">{lang === 'en' ? 'Your token' : 'Aapka token'}</p>
+              <p className="text-lg font-semibold">{T.yourToken}</p>
               <p className="text-[5.5rem] leading-none font-black" data-testid="token">{ticket.token}</p>
-              <p className="text-2xl font-bold" data-testid="dept">{ticket.dept}</p>
+              <p className="text-2xl font-bold" data-testid="dept">{lang === 'hi' ? toHindiScript(ticket.dept) : ticket.dept}</p>
               {nameEdit == null ? (
                 <p className="text-xl mt-2 flex items-center justify-center gap-2 flex-wrap" data-testid="ticket-name">
-                  {ticket.name}
+                  {lang === 'hi' ? ticket.name.split(' ').map(nameToDeva).join(' ') : ticket.name}
                   <button onClick={() => setNameEdit(ticket.name)} className="min-h-[40px] px-3 rounded-full bg-white/20 hover:bg-white/30 text-base font-semibold cursor-pointer flex items-center gap-1.5">
-                    <Pencil className="w-4 h-4" />{lang === 'en' ? 'Wrong name? Change' : 'Naam galat? Badlein'}
+                    <Pencil className="w-4 h-4" />{T.wrongName}
                   </button>
                 </p>
               ) : (
                 <form onSubmit={saveName} className="flex gap-2 mt-2">
                   <input autoFocus value={nameEdit} onChange={(e) => setNameEdit(e.target.value)} maxLength={60} aria-label="Patient name"
                     className="flex-1 min-w-0 text-lg rounded-full text-stone-900 px-4 py-2 outline-none" />
-                  <button className="shrink-0 min-h-[44px] px-4 rounded-full bg-[#25D366] text-white text-lg font-bold cursor-pointer">{lang === 'en' ? 'Save' : 'Theek'}</button>
+                  <button className="shrink-0 min-h-[44px] px-4 rounded-full bg-[#25D366] text-white text-lg font-bold cursor-pointer">{T.save}</button>
                 </form>
               )}
-              <p className="text-xl mt-1">{lang === 'en' ? `${ticket.ahead ?? 0} people ahead of you` : `Aapke aage ${ticket.ahead ?? 0} log`}</p>
-              <p className="text-xl">{lang === 'en' ? `Please come at about ${ticket.timeEn}` : `Kripya lagbhag ${ticket.timeHi} aaiye`}</p>
+              <p className="text-xl mt-1">{T.ahead(ticket.ahead ?? 0)}</p>
+              <p className="text-xl">{T.come(lang === 'en' ? ticket.timeEn : lang === 'hi' ? toHindiScript(ticket.timeHi) : ticket.timeHi)}</p>
             </div>
             <div className="grid grid-cols-2 divide-x text-[#075E54] font-bold text-lg">
-              <button className="min-h-[52px] flex items-center justify-center gap-2 cursor-pointer hover:bg-green-50" onClick={() => speak(SAY[lang].token(ticket), lang)}><SpeakerIcon className="w-6 h-6" />Dobara suniye</button>
-              <button className="min-h-[52px] cursor-pointer hover:bg-green-50" onClick={() => start()}>Naya patient</button>
+              <button className="min-h-[52px] flex items-center justify-center gap-2 cursor-pointer hover:bg-green-50" onClick={() => speak(SAY[lang].token(ticket), lang)}><SpeakerIcon className="w-6 h-6" />{T.again}</button>
+              <button className="min-h-[52px] cursor-pointer hover:bg-green-50" onClick={() => start()}>{T.newPatient}</button>
             </div>
           </div>
         )}
         {s.stage === 'help' && (
           <button className="self-stretch bg-amber-500 hover:bg-amber-600 text-white text-2xl font-extrabold rounded-lg py-5 cursor-pointer" onClick={() => start()}>
-            Staff se baat karein
-            <span className="block text-base font-semibold mt-1">Aapki call ek insaan ko transfer ho rahi hai · Transferring you to a human</span>
+            {T.talkStaff}
+            <span className="block text-base font-semibold mt-1">{T.transferring}</span>
           </button>
         )}
         <div ref={chatEnd} />
@@ -342,7 +338,7 @@ function Patient() {
       {!ended && (
         <form onSubmit={send} className="flex items-end gap-2 px-2 py-2 bg-[#f0f2f5]">
           <input value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!log.length}
-            placeholder={uiLang === 'en' ? 'Or type here…' : 'Ya yahan likhiye…'} aria-label="Type instead of speaking"
+            placeholder={T.placeholder} aria-label="Type instead of speaking"
             className="flex-1 min-w-0 text-lg rounded-full bg-white px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] disabled:opacity-50" />
           <button type="submit" disabled={busy || !log.length}
             aria-label={typed.trim() ? 'Send' : listening ? 'Stop listening' : 'Speak / boliye'}
@@ -355,7 +351,57 @@ function Patient() {
   );
 }
 
-const STEPS = { hi: ['Takleef', 'Naam', 'Umar', 'Kab se', 'Token'], hinglish: ['Problem', 'Naam', 'Umar', 'Kab se', 'Token'], en: ['Problem', 'Name', 'Age', 'Since', 'Token'] };
+// Every label on the patient screen, one set per tab: Hindi in Hindi script, English in English, Hinglish in English letters
+const UI = {
+  hi: {
+    listening: 'सुन रही हूँ…', speaking: 'बोल रही हूँ…', online: 'ऑनलाइन', title: 'सेवा · बिना लाइन ओपीडी',
+    hint: 'माइक दबाइए और अपनी तकलीफ़ बोलिए। लिखने की ज़रूरत नहीं।', start: 'शुरू करें', steps: ['तकलीफ़', 'नाम', 'उम्र', 'कब से', 'टोकन'],
+    pill: 'सुन रही हूँ… कृपया बोलिए', yourToken: 'आपका टोकन', wrongName: 'नाम ग़लत? बदलें', save: 'ठीक है',
+    ahead: (n) => `आपके आगे ${n} लोग`, come: (t) => `कृपया लगभग ${t} आइए`, again: 'दोबारा सुनिए', newPatient: 'नया मरीज़',
+    talkStaff: 'स्टाफ़ से बात करें', transferring: 'आपकी कॉल एक इंसान को ट्रांसफ़र की जा रही है। आपका नाम स्टाफ़ की सूची में है।', placeholder: 'या यहाँ लिखिए…',
+    emergency: ['यह इमरजेंसी हो सकती है।', 'कृपया तुरंत इमरजेंसी वार्ड जाइए।', 'अस्पताल स्टाफ़ को सूचना दे दी गई है।', 'वापस'],
+    mic: {
+      browser: 'क्षमा कीजिए, इस ब्राउज़र में माइक काम नहीं करता। कृपया नीचे लिखकर भेजिए।',
+      'not-allowed': 'क्षमा कीजिए, माइक की अनुमति बंद है। कृपया एड्रेस बार में ताले या माइक के निशान को दबाकर माइक्रोफ़ोन की अनुमति दीजिए।',
+      'service-not-allowed': 'क्षमा कीजिए, माइक की अनुमति बंद है। कृपया एड्रेस बार में ताले के निशान को दबाकर माइक्रोफ़ोन की अनुमति दीजिए।',
+      'audio-capture': 'क्षमा कीजिए, कोई माइक्रोफ़ोन नहीं मिला। कृपया माइक लगाइए, या नीचे लिखकर भेजिए।',
+      network: 'क्षमा कीजिए, आवाज़ पहचानने के लिए इंटरनेट चाहिए। कृपया इंटरनेट जाँच लीजिए, या नीचे लिखकर भेजिए।',
+      silence: 'क्षमा कीजिए, कुछ सुनाई नहीं दिया। कृपया हरे माइक बटन को दबाकर बोलिए।',
+    },
+  },
+  en: {
+    listening: 'listening…', speaking: 'speaking…', online: 'online', title: 'Seva · Bina Line OPD',
+    hint: 'Tap and tell us your problem. No typing needed.', start: 'Start', steps: ['Problem', 'Name', 'Age', 'Since', 'Token'],
+    pill: 'Listening… please speak', yourToken: 'Your token', wrongName: 'Wrong name? Change', save: 'Save',
+    ahead: (n) => `${n} people ahead of you`, come: (t) => `Please come at about ${t}`, again: 'Hear again', newPatient: 'New patient',
+    talkStaff: 'Talk to staff', transferring: 'Your call is being transferred to a human. Your name is on the staff list.', placeholder: 'Or type here…',
+    emergency: ['This may be an emergency.', 'Please go to the emergency ward right away.', 'Hospital staff have been informed.', 'Back'],
+    mic: {
+      browser: 'Sorry, the microphone does not work in this browser. Please type below, or use Chrome.',
+      'not-allowed': 'Sorry, microphone permission is off. Please tap the lock or mic icon in the address bar and choose "Allow". (Mac: System Settings → Privacy → Microphone → turn on Chrome.)',
+      'service-not-allowed': 'Sorry, microphone permission is off. Please tap the lock icon in the address bar and choose "Allow".',
+      'audio-capture': 'Sorry, no microphone was found. Please connect one, or type below.',
+      network: 'Sorry, speech recognition needs an internet connection. Please check it, or type below.',
+      silence: 'Sorry, I did not hear anything. Please tap the green mic and speak.',
+    },
+  },
+  hinglish: {
+    listening: 'sun rahi hoon…', speaking: 'bol rahi hoon…', online: 'online', title: 'Seva · Bina Line OPD',
+    hint: 'Mic tap karke apni problem boliye. Typing ki zarurat nahi.', start: 'Start karein', steps: ['Problem', 'Naam', 'Age', 'Kab se', 'Token'],
+    pill: 'Sun rahi hoon… please boliye', yourToken: 'Aapka token', wrongName: 'Naam galat? Change karein', save: 'Save',
+    ahead: (n) => `Aapke aage ${n} log`, come: (t) => `Please around ${t} aaiye`, again: 'Dobara suniye', newPatient: 'Naya patient',
+    talkStaff: 'Staff se baat karein', transferring: 'Aapki call ek human ko transfer ho rahi hai. Aapka naam staff list mein hai.', placeholder: 'Ya yahan type kijiye…',
+    emergency: ['Yeh emergency ho sakti hai.', 'Please turant emergency ward jaiye.', 'Hospital staff ko inform kar diya gaya hai.', 'Back'],
+    mic: {
+      browser: 'Sorry, is browser mein mic kaam nahi karta. Please neeche type kijiye, ya Chrome use kijiye.',
+      'not-allowed': 'Sorry, mic ki permission off hai. Please address bar mein lock ya mic icon tap karke "Allow" kijiye. (Mac: System Settings → Privacy → Microphone → Chrome on karein.)',
+      'service-not-allowed': 'Sorry, mic ki permission off hai. Please address bar mein lock icon tap karke "Allow" kijiye.',
+      'audio-capture': 'Sorry, koi microphone nahi mila. Please mic connect kijiye, ya neeche type kijiye.',
+      network: 'Sorry, voice samajhne ke liye internet chahiye. Please internet check kijiye, ya neeche type kijiye.',
+      silence: 'Sorry, kuch sunai nahi diya. Please green mic button tap karke boliye.',
+    },
+  },
+};
 // Line icons (Lucide-style, 24px stroke). Pictures for non-readers on the choice chips, same order as CHOICES in engine.js
 const icon = (...d) => function Icon(p) { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden {...p}>{d.map((x) => <path key={x} d={x} />)}</svg>; };
 const Thermo = icon('M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z');
