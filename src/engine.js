@@ -45,7 +45,7 @@ const toNum = (w) => (/^\d+$/.test(w) ? +w : NUM[w]);
 
 const YES = /^(ha+n?|haan? ?ji|hanji|ji+( ha+n?)?|sahi|theek|thik|bilkul|yes|yeah|yep|correct|right|ok|okay)\b|\b(sahi hai|theek hai|thik hai|bilkul sahi|sab sahi|that'?s right|is correct)\b/;
 // Patient asks for a person: always honoured at once, at any step (safety valve; no priority in the queue)
-const HUMAN = /\b(insaa?n|human|real person|actual person|kisi (aadmi|insaan|staff)|staff se|aadmi se|operator|receptionist|counter (par|pe) (jaana|baat)|kisi se baat|person se baat|talk to (a |the )?(person|someone|staff)|speak to (a |the )?(person|someone|staff))\b/;
+const HUMAN = /^staff( ji)?$|\b(insaa?n|human|real person|actual person|kisi (aadmi|insaan|staff)|staff se|aadmi se|operator|receptionist|counter (par|pe) (jaana|baat)|kisi se baat|person se baat|talk to (a |the )?(person|someone|staff)|speak to (a |the )?(person|someone|staff))\b/;
 // Patient isn't sure what the problem is ("shayad bukhaar hai, ya kuch aur") -> a human decides, not the rules
 const UNSURE = /\b(shayad|shaayad|maybe|perhaps|pakka nahi|sure nahi|not sure|ya (phir )?kuch aur|or something( else)?|samajh nahi aa raha|confuse)\b/;
 const SWITCH = /\b(actually|asal (me|mein)|darasal|matlab|nahi nahi|no no|not (fever|that))\b/;
@@ -137,7 +137,7 @@ const durSe = (d) => (/^since |se$/.test(d) ? d : `${d} se`);
 // ---- prompts (Hindi / English / Hinglish) ----
 export const SAY = {
   hi: {
-    greet: 'Namaste, main Seva hoon, Bina Line se, aapki sahayata ke liye. Kripya bataiye, aapko kya takleef hai? Aap apni bhasha mein bol sakte hain.',
+    greet: 'Namaste, main Seva hoon, Bina Line se, aapki sahayata ke liye. Aapki awaaz sirf registration ke liye istemal hogi, hum use record nahi karte. Agar aap kisi insaan se baat karna chahte hain, to staff boliye. Kripya bataiye, aapko kya takleef hai?',
     noise: 'Kshama kijiye, aapki awaaz theek se sunai nahi di. Kripya phone ko muh ke paas rakhkar ek baar phir boliye.',
     name: 'Kripya apna naam bataiye.', childName: 'Kripya bachche ka naam bataiye.',
     age: 'Kripya apni umar bataiye.', childAge: 'Kripya bachche ki umar bataiye.',
@@ -153,13 +153,14 @@ export const SAY = {
     whatShort: 'Kripya bataiye, aapko kya takleef hai?',
     offtopic: 'Kshama kijiye, main keval hospital registration aur token mein aapki sahayata kar sakti hoon.',
     chat: { greet: 'Namaste ji, aapka swagat hai.', how: 'Main theek hoon, poochhne ke liye dhanyavaad.', thanks: 'Aapka swagat hai, ji.', who: 'Main Seva hoon, Bina Line se. Main aapko sahi doctor tak pahunchane aur token dene mein madad karti hoon.', bye: 'Dhanyavaad. Kripya apna dhyaan rakhiye.' },
+    nameEcho: (n) => `${n} ji, dhanyavaad. Agar naam galat hai, to nahi boliye.`, nameAgain: 'Kshama kijiye. Kripya apna naam ek baar phir, dheere se boliye.', nameStaff: 'Koi baat nahi, staff aapka naam theek kar denge.',
     help: 'Kshama kijiye, main aapki baat theek se samajh nahi paayi. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff jald hi aapse baat karenge.',
     handoff: 'Kshama kijiye, iska sahi uttar mere paas nahi hai, aur main andaaza nahi lagaungi. Main aapki call ek insaan ko transfer kar rahi hoon. Hospital staff jald hi aapse baat karenge.',
     readback: (f) => `${f.name} ji, aapki umar ${f.age} saal hai, aur aapko ${durSe(f.duration)} ${f.symptomsHi} hai. Kya yeh jaankari sahi hai?`,
     token: (t) => `Aapka token number ${t.token} hai, ${t.dept} vibhag mein. Kripya lagbhag ${t.timeHi} aaiye. Kripya screen par apna naam jaanch lijiye. Galat ho to aap use badal sakte hain.`,
   },
   en: {
-    greet: 'Namaste, I am Seva from Bina Line, here to help you. Could you please tell me what is troubling you? You may speak in your own language.',
+    greet: 'Namaste, I am Seva from Bina Line, here to help you. Your voice is used only for registration, and we do not record it. If you would rather talk to a person, just say staff. Could you please tell me what is troubling you?',
     noise: "I'm sorry, I couldn't hear you clearly. Could you please hold the phone a little closer and say that again?",
     name: 'May I have your name, please?', childName: "May I have the child's name, please?",
     age: 'May I know your age, please?', childAge: "May I know the child's age, please?",
@@ -175,13 +176,14 @@ export const SAY = {
     whatShort: 'Could you please tell me what is troubling you?',
     offtopic: "I'm sorry, I can only help with hospital registration and your token.",
     chat: { greet: 'Hello, and welcome.', how: "I'm well, thank you for asking.", thanks: "You're most welcome.", who: 'I am Seva from Bina Line. I help you reach the right doctor and get your token.', bye: 'Thank you. Please take care.' },
+    nameEcho: (n) => `Thank you, ${n}. If I got your name wrong, just say no.`, nameAgain: 'Sorry about that. Could you please say your name once more, slowly?', nameStaff: 'No problem, the staff will correct your name.',
     help: "I'm sorry, I couldn't understand that. I am transferring your call to a human. A member of the hospital staff will speak with you shortly.",
     handoff: "I'm sorry, I don't have a reliable answer to that, and I won't guess. I am transferring your call to a human. A member of the hospital staff will speak with you shortly.",
     readback: (f) => `${f.name}, ${f.age} years old, with ${f.symptomsEn} for ${f.duration}. Is this information correct?`,
     token: (t) => `Your token number is ${t.token}, for ${t.dept}. Please come at about ${t.timeEn}. Kindly check your name on the screen. If it is wrong, you can change it.`,
   },
   hinglish: {
-    greet: 'Namaste, main Seva hoon, Bina Line se, aapki help ke liye. Please bataiye, aapko kya problem hai? Aap apni language mein bol sakte hain.',
+    greet: 'Namaste, main Seva hoon, Bina Line se, aapki help ke liye. Aapki voice sirf registration ke liye use hogi, hum use record nahi karte. Agar aap kisi human se baat karna chahte hain, to staff boliye. Please bataiye, aapko kya problem hai? Aap apni language mein bol sakte hain.',
     noise: 'Sorry, aapki awaaz clear nahi aayi. Please phone ko muh ke paas rakhkar ek baar phir boliye.',
     name: 'Please apna naam bataiye.', childName: 'Please bachche ka naam bataiye.',
     age: 'Please apni age bataiye.', childAge: 'Please bachche ki age bataiye.',
@@ -197,6 +199,7 @@ export const SAY = {
     whatShort: 'Please bataiye, aapko kya problem hai?',
     offtopic: 'Sorry, main sirf hospital registration aur token mein aapki help kar sakti hoon.',
     chat: { greet: 'Hello ji, aapka welcome hai.', how: 'Main theek hoon, poochhne ke liye thank you.', thanks: 'Aapka bahut welcome hai, ji.', who: 'Main Seva hoon, Bina Line se. Main aapko sahi doctor tak pahunchane aur token dene mein help karti hoon.', bye: 'Thank you. Please apna dhyaan rakhiye.' },
+    nameEcho: (n) => `${n} ji, thank you. Agar naam galat hai, to nahi boliye.`, nameAgain: 'Sorry. Please apna naam ek baar phir, dheere se boliye.', nameStaff: 'Koi baat nahi, staff aapka naam correct kar denge.',
     help: 'Sorry, main aapki baat theek se samajh nahi paayi. Main aapki call ek human ko transfer kar rahi hoon. Hospital staff jald hi aapse baat karenge.',
     handoff: 'Sorry, iska sahi answer mere paas nahi hai, aur main guess nahi karungi. Main aapki call ek human ko transfer kar rahi hoon. Hospital staff jald hi aapse baat karenge.',
     readback: (f) => `${f.name} ji, aapki age ${f.age} years hai, aur aapko ${durSe(f.duration)} ${f.symptomsMix} hai. Kya aapki information sahi hai?`,
@@ -273,7 +276,7 @@ function absorb(s, x) {
 
 // One conversational turn. Returns new session with .say (what Bina Line speaks) and optional .event
 export function turn(prev, text, parsed = null) {
-  const s = { ...prev, say: null, event: null, choices: null, f: { ...prev.f, symptoms: [...prev.f.symptoms] } };
+  const s = { ...prev, say: null, event: null, choices: null, nameJust: false, f: { ...prev.f, symptoms: [...prev.f.symptoms] } };
   if (['done', 'emergency', 'help'].includes(s.stage)) return s;
   const asking = s.stage.startsWith('ask_') ? s.stage.slice(4) : null;
   const x = parsed || extract(text, asking);
@@ -292,6 +295,14 @@ export function turn(prev, text, parsed = null) {
       const reply = off ? L.offtopic : L.chat[kind];
       return { ...s, say: `${reply} ${reprompt}`, chat: reply, reprompt, event: off ? 'offtopic' : 'chat', chatKind: kind || 'offtopic' }; // no failed try
     }
+  }
+  // Name correction by voice only: right after Seva repeats the name, "nahi" means the name was misheard.
+  // Two re-tries at most, then keep the last name and let staff fix it (never loops).
+  if (prev.nameJust && NO.test(c) && !DONT_KNOW.test(c) && x.age == null && !x.duration && !x.symptoms.length && wordCount(c) <= 6) {
+    const L = SAY[s.lang], tries = (s.nameTries || 0) + 1;
+    if (x.name) return { ...ask({ ...s, nameTries: tries, f: { ...s.f, name: x.name } }, nextMissing({ ...s.f, name: x.name })), say: `${L.nameEcho(x.name)} ${ask({ ...s, f: { ...s.f, name: x.name } }, nextMissing({ ...s.f, name: x.name })).say}`, nameJust: tries < 2 };
+    if (tries > 2) { const nx = ask({ ...s, f: { ...s.f, nameUnsure: true } }, nextMissing(s.f)); return { ...nx, say: `${L.nameStaff} ${nx.say}` }; }
+    return { ...s, nameTries: tries, prevName: s.f.name, stage: 'ask_name', f: { ...s.f, name: null }, say: L.nameAgain };
   }
   if (x.symptoms.length && UNSURE.test(c)) return { ...s, stage: 'help', say: SAY[s.lang].unsure, event: 'unsure' };
   // Complaint changed: one correction is fine; a second change means the patient is unsure -> human
@@ -338,13 +349,19 @@ export function turn(prev, text, parsed = null) {
   // intake / ask_* stages: noise check only where a full sentence is expected
   if (s.stage === 'intake' && wordCount(c) < 3 && !x.symptoms.length) return fail(s, SAY[s.lang].noise);
 
+  const hadName = !!s.f.name;
   const got = absorb(s, x);
 
   if (!got) {
     if (s.stage === 'intake') return fail(s, x.confidence >= 0.4 ? SAY[s.lang].where : SAY[s.lang].what);
     return fail(s, `${SAY[s.lang].noise}`);
   }
-  return { ...ask({ ...s, fails: 0 }, nextMissing(s.f)) };
+  const nx = ask({ ...s, fails: 0 }, nextMissing(s.f));
+  if (!hadName && s.f.name && nx.stage !== 'confirm') {
+    if ((s.nameTries || 0) >= 2) return { ...nx, nameJust: false, say: `${SAY[s.lang].nameStaff} ${nx.say}`, f: { ...nx.f, nameUnsure: true } }; // second re-try: keep it, staff will check
+    return { ...nx, say: `${SAY[s.lang].nameEcho(s.f.name)} ${nx.say}`, nameJust: true };
+  }
+  return nx;
 }
 
 // ---- LLM (Ollama) ----

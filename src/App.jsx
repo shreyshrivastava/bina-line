@@ -91,10 +91,16 @@ async function parse(text, asking) {
   }
 }
 
+// Browsers may block sound until the first tap. A silent clip tells us whether Seva can greet on her own.
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+async function canAutoplay() { try { await new Audio(SILENT).play(); return true; } catch { return false; } }
+const HAS_SR = typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+
 function Patient() {
   const [s, setS] = useState(newSession);
   const [live, setLive] = useState('');
   const [log, setLog] = useState([]);
+  const logRef = useRef(0); logRef.current = log.length;
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ticket, setTicket] = useState(null);
@@ -124,7 +130,7 @@ function Patient() {
     if (n.event === 'needs_help' || n.event === 'handoff') addPatient({ name: n.f.name || 'Unknown', age: n.f.age, symptoms: sm.symptomsEn || 'unclear', dept: 'Needs help', urgency: n.event === 'handoff' ? 'amber' : 'green', status: 'help', summary: n.event === 'handoff' ? `Patient asked something not in the hospital knowledge base: "${text}". Bina Line did not guess and handed over to staff.` : `Did not describe a complaint after 3 tries, including a list of choices. Last said: "${text}". No priority: seen in arrival order.` });
     if (n.event === 'register') {
       const urgency = n.f.age >= 65 || n.f.age < 2 ? 'amber' : 'green';
-      const r = addPatient({ name: n.f.name, age: n.f.age, symptoms: `${sm.symptomsEn}, ${n.f.duration}`, dept: sm.dept, urgency, summary: `${n.f.name}, ${n.f.age} yrs. Complaint: ${sm.symptomsEn} for ${n.f.duration}. Language: ${n.lang === 'en' ? 'English' : 'Hindi'}. Routed to ${sm.dept}. No emergency signs reported.` });
+      const r = addPatient({ name: n.f.name, age: n.f.age, symptoms: `${sm.symptomsEn}, ${n.f.duration}`, dept: sm.dept, urgency, summary: `${n.f.name}, ${n.f.age} yrs. Complaint: ${sm.symptomsEn} for ${n.f.duration}. Language: ${n.lang === 'en' ? 'English' : 'Hindi'}. Routed to ${sm.dept}. No emergency signs reported.${n.f.nameUnsure ? ' NAME NOT CONFIRMED: patient said it was misheard twice; please check.' : ''}` });
       const t = { id: r.id, name: r.name, ahead: r.ahead, token: r.token, dept: r.dept, timeHi: fmtSlot(r.eta, Date.now(), 'hi'), timeEn: fmtSlot(r.eta, Date.now(), 'en'), lang: n.lang };
       setTicket(t);
       await binaSays(SAY[n.lang].token(t), n.lang);
@@ -182,7 +188,10 @@ function Patient() {
       if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(err)) { voiceMode.current = false; micSay(err); return; }
       if (err === 'aborted') return;
       // silence is not a wrong answer: ask them to tap and speak, don't count a failed try
+      // hands-free: quietly listen again twice before asking the patient to tap
+      if (!final.trim() && voiceMode.current && silenceTries.current < 2) { silenceTries.current++; listenNext(); return; }
       if (!final.trim()) { voiceMode.current = false; micSay('silence'); return; }
+      silenceTries.current = 0;
       setBusy(true); await handle(final); setBusy(false);
       listenNext();
     }
@@ -190,10 +199,11 @@ function Patient() {
   // Hands-free: after Bina Line asks something, start listening on its own
   const voiceMode = useRef(false);
   const listenNext = () => { if (voiceMode.current && !['done', 'emergency', 'help'].includes(sRef.current.stage)) setTimeout(mic, 250); };
-  const tapMic = () => { voiceMode.current = true; mic(); };
+  const tapMic = () => { voiceMode.current = true; silenceTries.current = 0; mic(); };
+  const silenceTries = useRef(0);
 
-  async function start(l = uiLang) { voiceMode.current = true; const f = newSession(l); setS(f); sRef.current = f; setTicket(null); setLog([]); await binaSays(SAY[l].greet, l); listenNext(); }
-  const pickLang = (l) => { setUiLang(l); if (log.length) { stopSpeaking(); rec.current?.abort?.(); start(l); } };
+  async function start(l = uiLang) { voiceMode.current = true; silenceTries.current = 0; rec.current?.abort?.(); stopSpeaking(); const f = newSession(l); setS(f); sRef.current = f; setTicket(null); setLog([]); await binaSays(SAY[l].greet, l); listenNext(); }
+  const pickLang = (l) => { setUiLang(l); start(l); }; // a tap on a tab also unlocks sound, so Seva greets in that language
 
   async function playDemo(lines) {
     voiceMode.current = false; rec.current?.abort?.();
@@ -208,6 +218,19 @@ function Patient() {
     setBusy(false);
   }
   useEffect(() => { window.__binaDemo = playDemo; });
+  // Voice first: on opening the app Seva greets and starts listening by herself (if the browser allows sound)
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return; started.current = true;
+    canAutoplay().then((ok) => { if (ok && !sRef.current.history.length && !logRef.current) start(); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kiosk: 30 s after a token, a handover or an emergency screen, greet the next patient
+  const finished = !!ticket || ['help', 'emergency'].includes(s.stage);
+  useEffect(() => {
+    if (!finished) return undefined;
+    const t = setTimeout(() => start(), 30000);
+    return () => clearTimeout(t);
+  }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const c = chatEnd.current?.parentElement; if (c) c.scrollTop = c.scrollHeight; /* scroll the chat only, never the page */ }, [log, live, ticket]); // used by the Demo bar
 
   if (s.stage === 'emergency') return (
@@ -222,7 +245,7 @@ function Patient() {
 
   const lang = s.lang;
   const status = listening ? T.listening : busy ? T.speaking : T.online;
-  const send = (e) => { e.preventDefault(); if (!typed.trim()) return tapMic(); voiceMode.current = false; rec.current?.abort?.(); const t = typed; setTyped(''); if (!log.length) return; handle(t); };
+  const send = (e) => { e.preventDefault(); if (!typed.trim()) return; voiceMode.current = false; rec.current?.abort?.(); const t = typed; setTyped(''); if (!log.length) return; handle(t); };
   const hm = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
   const ended = ticket || s.stage === 'help';
   function saveName(e) {
@@ -335,18 +358,23 @@ function Patient() {
         <div ref={chatEnd} />
       </div>
 
-      {!ended && (
-        <form onSubmit={send} className="flex items-end gap-2 px-2 py-2 bg-[#f0f2f5]">
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!log.length}
-            placeholder={T.placeholder} aria-label="Type instead of speaking"
-            className="flex-1 min-w-0 text-lg rounded-full bg-white px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] disabled:opacity-50" />
-          <button type="submit" disabled={busy || !log.length}
-            aria-label={typed.trim() ? 'Send' : listening ? 'Stop listening' : 'Speak / boliye'}
-            className={`shrink-0 w-14 h-14 rounded-full text-white flex items-center justify-center cursor-pointer transition-colors duration-200 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#075E54] ${listening ? 'bg-red-600 motion-safe:animate-pulse' : 'bg-[#25D366] hover:bg-[#1ebe5b]'}`}>
-            {typed.trim() ? <SendIcon className="w-6 h-6" /> : <MicIcon className="w-7 h-7" />}
+      {!ended && log.length > 0 && (HAS_SR ? (
+        <div className="flex flex-col items-center gap-1 py-3 bg-[#f0f2f5]">
+          <button type="button" onClick={tapMic} disabled={busy}
+            aria-label={listening ? 'Stop listening' : 'Speak / boliye'}
+            className={`w-20 h-20 rounded-full text-white flex items-center justify-center cursor-pointer transition-colors duration-200 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#075E54] ${listening ? 'bg-red-600 motion-safe:animate-pulse' : 'bg-[#25D366] hover:bg-[#1ebe5b]'}`}>
+            <MicIcon className="w-9 h-9" />
           </button>
+          <p className="text-sm text-stone-600" aria-live="polite">{listening ? T.pill : busy ? T.speaking : T.tapToTalk}</p>
+        </div>
+      ) : (
+        // shortcut: typing only when this browser has no speech recognition at all
+        <form onSubmit={send} className="flex items-end gap-2 px-2 py-2 bg-[#f0f2f5]">
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={T.placeholder} aria-label="Type instead of speaking"
+            className="flex-1 min-w-0 text-lg rounded-full bg-white px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-[#25D366]" />
+          <button type="submit" aria-label="Send" className="shrink-0 w-14 h-14 rounded-full bg-[#25D366] text-white flex items-center justify-center cursor-pointer"><SendIcon className="w-6 h-6" /></button>
         </form>
-      )}
+      ))}
     </div>
   );
 }
@@ -355,8 +383,8 @@ function Patient() {
 const UI = {
   hi: {
     listening: 'सुन रही हूँ…', speaking: 'बोल रही हूँ…', online: 'ऑनलाइन', title: 'सेवा · बिना लाइन ओपीडी',
-    hint: 'माइक दबाइए और अपनी तकलीफ़ बोलिए। लिखने की ज़रूरत नहीं।', start: 'शुरू करें', steps: ['तकलीफ़', 'नाम', 'उम्र', 'कब से', 'टोकन'],
-    pill: 'सुन रही हूँ… कृपया बोलिए', yourToken: 'आपका टोकन', wrongName: 'नाम ग़लत? बदलें', save: 'ठीक है',
+    hint: 'शुरू करने के लिए एक बार दबाइए। उसके बाद सब कुछ बोलकर होगा।', start: 'शुरू करें', steps: ['तकलीफ़', 'नाम', 'उम्र', 'कब से', 'टोकन'],
+    pill: 'सुन रही हूँ… कृपया बोलिए', tapToTalk: 'बोलने के लिए माइक दबाइए', yourToken: 'आपका टोकन', wrongName: 'नाम ग़लत? बदलें', save: 'ठीक है',
     ahead: (n) => `आपके आगे ${n} लोग`, come: (t) => `कृपया लगभग ${t} आइए`, again: 'दोबारा सुनिए', newPatient: 'नया मरीज़',
     talkStaff: 'स्टाफ़ से बात करें', transferring: 'आपकी कॉल एक इंसान को ट्रांसफ़र की जा रही है। आपका नाम स्टाफ़ की सूची में है।', placeholder: 'या यहाँ लिखिए…',
     emergency: ['यह इमरजेंसी हो सकती है।', 'कृपया तुरंत इमरजेंसी वार्ड जाइए।', 'अस्पताल स्टाफ़ को सूचना दे दी गई है।', 'वापस'],
@@ -371,8 +399,8 @@ const UI = {
   },
   en: {
     listening: 'listening…', speaking: 'speaking…', online: 'online', title: 'Seva · Bina Line OPD',
-    hint: 'Tap and tell us your problem. No typing needed.', start: 'Start', steps: ['Problem', 'Name', 'Age', 'Since', 'Token'],
-    pill: 'Listening… please speak', yourToken: 'Your token', wrongName: 'Wrong name? Change', save: 'Save',
+    hint: 'Tap once to begin. After that, everything is by voice.', start: 'Start', steps: ['Problem', 'Name', 'Age', 'Since', 'Token'],
+    pill: 'Listening… please speak', tapToTalk: 'Tap the mic to talk', yourToken: 'Your token', wrongName: 'Wrong name? Change', save: 'Save',
     ahead: (n) => `${n} people ahead of you`, come: (t) => `Please come at about ${t}`, again: 'Hear again', newPatient: 'New patient',
     talkStaff: 'Talk to staff', transferring: 'Your call is being transferred to a human. Your name is on the staff list.', placeholder: 'Or type here…',
     emergency: ['This may be an emergency.', 'Please go to the emergency ward right away.', 'Hospital staff have been informed.', 'Back'],
@@ -387,8 +415,8 @@ const UI = {
   },
   hinglish: {
     listening: 'sun rahi hoon…', speaking: 'bol rahi hoon…', online: 'online', title: 'Seva · Bina Line OPD',
-    hint: 'Mic tap karke apni problem boliye. Typing ki zarurat nahi.', start: 'Start karein', steps: ['Problem', 'Naam', 'Age', 'Kab se', 'Token'],
-    pill: 'Sun rahi hoon… please boliye', yourToken: 'Aapka token', wrongName: 'Naam galat? Change karein', save: 'Save',
+    hint: 'Shuru karne ke liye ek baar tap kijiye. Uske baad sab kuch bolkar hoga.', start: 'Start karein', steps: ['Problem', 'Naam', 'Age', 'Kab se', 'Token'],
+    pill: 'Sun rahi hoon… please boliye', tapToTalk: 'Bolne ke liye mic tap kijiye', yourToken: 'Aapka token', wrongName: 'Naam galat? Change karein', save: 'Save',
     ahead: (n) => `Aapke aage ${n} log`, come: (t) => `Please around ${t} aaiye`, again: 'Dobara suniye', newPatient: 'Naya patient',
     talkStaff: 'Staff se baat karein', transferring: 'Aapki call ek human ko transfer ho rahi hai. Aapka naam staff list mein hai.', placeholder: 'Ya yahan type kijiye…',
     emergency: ['Yeh emergency ho sakti hai.', 'Please turant emergency ward jaiye.', 'Hospital staff ko inform kar diya gaya hai.', 'Back'],

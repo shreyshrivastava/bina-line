@@ -258,3 +258,23 @@ import { toSpeech } from './voice.js';
   const e = toSpeech('Namaste, I am Seva from Bina Line.', 'en');
   console.log(e.startsWith('Namastay, I am Seva') && toSpeech('Namaste', 'hi') === 'नमस्ते' ? 'NAMASTE EN PASS' : `NAMASTE EN FAIL ${e}`);
 }
+
+// Consent before the mic opens; name echoed, corrected by voice, never loops
+{
+  const { newSession, turn, SAY } = await import('./engine.js');
+  const go = (lang, lines) => { let s = newSession(lang); for (const t of lines) s = turn(s, t); return s; };
+  const consent = ['hi', 'en', 'hinglish'].every((l) => /registration/.test(SAY[l].greet) && /staff/.test(SAY[l].greet));
+  const staff = go('hi', ['staff']);
+  const echo = go('hi', ['teen din se bukhaar hai', 'Ramesh']);
+  const fix = go('hi', ['teen din se bukhaar hai', 'Rames', 'nahi', 'Ramesh']);
+  const inline = go('en', ['fever for two days', 'Anita', 'no, my name is Anita Rao']);
+  const twice = go('hi', ['teen din se bukhaar hai', 'Rames', 'nahi', 'Rakesh', 'nahi', 'Rajesh']);
+  const ageNo = go('hi', ['teen din se bukhaar hai', 'Ramesh', 'nahi pata']); // "don't know" is not a name complaint
+  const ok = consent && staff.event === 'asked_human'
+    && echo.stage === 'ask_age' && /Ramesh ji, dhanyavaad/.test(echo.say) && /umar/.test(echo.say)
+    && fix.f.name === 'Ramesh' && fix.stage === 'ask_age' && /Ramesh ji/.test(fix.say)
+    && inline.f.name === 'Anita Rao' && /Anita Rao/.test(inline.say)
+    && twice.f.name === 'Rajesh' && twice.f.nameUnsure === true && twice.stage === 'ask_age' && /staff/.test(twice.say)
+    && ageNo.f.name === 'Ramesh' && ageNo.stage !== 'ask_name';
+  console.log(ok ? 'CONSENT + NAME FIX PASS' : `CONSENT + NAME FIX FAIL ${JSON.stringify([consent, staff.event, echo.stage, echo.say, fix.f.name, fix.stage, inline.f.name, twice.f, twice.stage, ageNo.stage])}`);
+}
