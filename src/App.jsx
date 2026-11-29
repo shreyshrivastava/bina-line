@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { newSession, turn, summary, extract, SAY, DEPTS, llmPrompt, mergeLLM, fmtSlot, outbreak, nameSpell } from './engine.js';
 import { useQueue, addPatient, update, rename, callNext, resetQueue } from './store.js';
-import { toSpeech, pickVoice, sentences, toHindiScript, nameToDeva } from './voice.js';
+import { toSpeech, pickVoice, sentences, toHindiScript, nameToDeva, isEcho } from './voice.js';
 import { sttEnabled, recordAnswer, transcribe } from './stt.js';
 
 /* global __OLLAMA__, __OLLAMA_MODEL__, __TTS__ */
@@ -81,10 +81,21 @@ async function parse(text, asking) {
   try {
     const r = await fetch('/ollama/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({ model: __OLLAMA_MODEL__, stream: false, format: 'json', think: false, options: { temperature: 0 }, messages: [{ role: 'user', content: llmPrompt(text, asking) }] }),
+      body: JSON.stringify({ model: __OLLAMA_MODEL__, stream: true, format: 'json', think: false, options: { temperature: 0 }, messages: [{ role: 'user', content: llmPrompt(text, asking) }] }),
     });
-    if (!r.ok) throw new Error(r.status);
-    return mergeLLM(local, JSON.parse((await r.json()).message.content));
+    if (!r.ok || !r.body) throw new Error(r.status);
+    // Streamed reply (one JSON line per chunk); stop reading as soon as the model's JSON object is complete
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = '', out = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n'); buf = lines.pop();
+      for (const l of lines) if (l.trim()) out += JSON.parse(l).message?.content || '';
+      try { const obj = JSON.parse(out); reader.cancel(); return mergeLLM(local, obj); } catch { /* not complete yet */ }
+    }
+    return mergeLLM(local, JSON.parse(out));
   } catch {
     llmUp = false; // shortcut: stays on rules for this page load if Ollama is down or slow; reload to retry
     return local;
@@ -105,6 +116,7 @@ function Patient() {
   const [busy, setBusy] = useState(false);
   const [ticket, setTicket] = useState(null);
   const [typed, setTyped] = useState('');
+  const [kbd, setKbd] = useState(false); // typing fallback for patients who can't speak; voice stays the default
   const [nameEdit, setNameEdit] = useState(null); // typed name correction at the read-back
   const [uiLang, setUiLang] = useState('hi'); // tab: hi | en | hinglish
   const micLang = uiLang === 'en' ? 'en-IN' : 'hi-IN'; // Chrome's hi-IN also catches English words in Hinglish
@@ -115,7 +127,9 @@ function Patient() {
 
   const T = UI[log.length ? s.lang : uiLang]; // conversation language once started (demo cases pick their own)
   const micSay = (key) => setLog((l) => [...l, { t: Date.now(), who: 'bina', text: UI[sRef.current.lang].mic[key], lang: sRef.current.lang, raw: true }]);
-  const binaSays = async (text, lang) => { setLog((l) => [...l, { t: Date.now(), who: 'bina', text, lang }]); await speak(text, lang); };
+  const [speaking, setSpeaking] = useState(false);
+  const binaSays = async (text, lang) => { setLog((l) => [...l, { t: Date.now(), who: 'bina', text, lang }]); setSpeaking(true); await speak(text, lang); setSpeaking(false); lastSaid.current = { text, lang, at: Date.now() }; };
+  const lastSaid = useRef(null);
 
   async function handle(text) {
     setLog((l) => [...l, { t: Date.now(), who: 'you', text: text || '…' }]);
@@ -189,6 +203,9 @@ function Patient() {
       if (err === 'aborted') return;
       // silence is not a wrong answer: ask them to tap and speak, don't count a failed try
       // hands-free: quietly listen again twice before asking the patient to tap
+      // Seva's own voice from the speakers: ignore it and keep listening
+      const ls = lastSaid.current;
+      if (final.trim() && ls && Date.now() - ls.at < 6000 && isEcho(final, ls.text, ls.lang)) { listenNext(); return; }
       if (!final.trim() && voiceMode.current && silenceTries.current < 2) { silenceTries.current++; listenNext(); return; }
       if (!final.trim()) { voiceMode.current = false; micSay('silence'); return; }
       silenceTries.current = 0;
@@ -198,7 +215,7 @@ function Patient() {
   }
   // Hands-free: after Bina Line asks something, start listening on its own
   const voiceMode = useRef(false);
-  const listenNext = () => { if (voiceMode.current && !['done', 'emergency', 'help'].includes(sRef.current.stage)) setTimeout(mic, 250); };
+  const listenNext = () => { if (voiceMode.current && !['done', 'emergency', 'help'].includes(sRef.current.stage)) setTimeout(mic, 700); }; // speakers and Bluetooth keep playing a moment after the audio ends
   const tapMic = () => { voiceMode.current = true; silenceTries.current = 0; mic(); };
   const silenceTries = useRef(0);
 
@@ -244,7 +261,7 @@ function Patient() {
   );
 
   const lang = s.lang;
-  const status = listening ? T.listening : busy ? T.speaking : T.online;
+  const status = listening ? T.listening : busy || speaking ? T.speaking : T.online;
   const send = (e) => { e.preventDefault(); if (!typed.trim()) return; voiceMode.current = false; rec.current?.abort?.(); const t = typed; setTyped(''); if (!log.length) return; handle(t); };
   const hm = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
   const ended = ticket || s.stage === 'help';
@@ -256,15 +273,15 @@ function Patient() {
     setLog((l) => [...l, { t: Date.now(), who: 'you', text: name }]);
   }
   return (
-    <div className="max-w-md mx-auto flex flex-col h-[calc(100dvh-60px)] bg-[#efeae2]">
-      <div className="flex items-center gap-3 bg-[#075E54] text-white px-3 py-2">
+    <div className="w-full max-w-md md:max-w-4xl lg:max-w-6xl mx-auto flex flex-col h-[calc(100dvh-60px)] bg-[#efeae2] md:shadow-xl md:shadow-black/5">
+      <div className="glass-brand flex items-center gap-3 text-white px-3 py-2">
         <div className="w-11 h-11 rounded-full bg-white text-[#075E54] flex items-center justify-center font-black text-lg" aria-hidden>S</div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-lg leading-tight">{T.title}</p>
           <p className="text-sm text-green-100" aria-live="polite">{status}</p>
         </div>
       </div>
-      <div role="tablist" aria-label="Language" className="grid grid-cols-3 bg-[#075E54] px-2 pb-2 gap-1">
+      <div role="tablist" aria-label="Language" className="glass-brand grid grid-cols-3 px-2 pb-2 gap-1">
         {[['hi', 'हिंदी'], ['en', 'English'], ['hinglish', 'Hinglish']].map(([v, t]) => (
           <button key={v} role="tab" aria-selected={uiLang === v} onClick={() => pickLang(v)}
             className={`min-h-[44px] rounded-full text-lg font-bold cursor-pointer transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${uiLang === v ? 'bg-white text-[#075E54]' : 'text-white bg-white/10 hover:bg-white/20'}`}>{t}</button>
@@ -284,7 +301,7 @@ function Patient() {
         })}
       </ol>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-4 flex flex-col gap-2 [&>*]:shrink-0" aria-live="polite">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 md:px-10 py-4 md:py-6 flex flex-col gap-2 md:gap-3 [&>*]:shrink-0" aria-live="polite">
         {!log.length && (
           <div className="m-auto text-center flex flex-col items-center gap-4">
             <p className="bg-[#fff5c4] text-stone-800 text-base rounded-lg px-3 py-2 shadow-sm">
@@ -299,7 +316,7 @@ function Patient() {
           </div>
         )}
         {log.map((m, i) => (
-          <div key={i} className={`max-w-[85%] rounded-lg px-3 pt-2 pb-1 shadow-sm text-lg leading-relaxed ${m.who === 'bina' ? 'self-start bg-white rounded-tl-none' : 'self-end bg-[#d9fdd3] rounded-tr-none'}`}>
+          <div key={i} className={`msg-in max-w-[85%] md:max-w-[60%] rounded-2xl px-3.5 pt-2 pb-1 shadow-sm text-lg leading-relaxed ${m.who === 'bina' ? 'self-start bg-white rounded-tl-none' : 'self-end bg-[#d9fdd3] rounded-tr-none'}`}>
             <p className="text-stone-900">{m.who === 'bina' && m.lang === 'hi' && !m.raw ? toHindiScript(m.text) : m.text}</p>
             <div className="flex items-center justify-between gap-2 min-h-[24px]">
               {m.who === 'bina' ? (
@@ -318,13 +335,26 @@ function Patient() {
             ))}
           </div>
         )}
-        {listening && !live && <div className="self-end rounded-full px-4 py-2 bg-red-50 border-2 border-red-300 text-red-700 text-lg font-semibold flex items-center gap-2"><MicIcon className="w-5 h-5" />{T.pill}</div>}
-        {live && <div className="self-end max-w-[85%] rounded-lg rounded-tr-none px-3 py-2 bg-[#d9fdd3]/70 italic text-lg text-stone-700">{live}…</div>}
+        {speaking && !listening && (
+          <div className="self-start rounded-lg rounded-tl-none bg-white shadow-sm px-4 py-3 flex items-end gap-1 h-12" role="status" aria-label={T.speaking}>
+            {[0, 1, 2, 3, 4].map((k) => <span key={k} className="wave-bar w-1.5 rounded-full bg-[#25D366]" style={{ animationDelay: `${k * 0.12}s` }} />)}
+          </div>
+        )}
+        {listening && !live && (
+          <div className="self-end flex items-center gap-2 rounded-full bg-[#d9fdd3] px-3 py-2 text-[#075E54]" role="status" aria-label={T.pill}>
+            <span className="relative flex w-7 h-7 items-center justify-center">
+              <span className="listen-ring absolute inset-0 rounded-full bg-red-400/60" />
+              <span className="relative w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center"><MicIcon className="w-4 h-4" /></span>
+            </span>
+            <span className="flex gap-1">{[0, 1, 2].map((k) => <span key={k} className="listen-dot w-1.5 h-1.5 rounded-full bg-[#075E54]" style={{ animationDelay: `${k * 0.2}s` }} />)}</span>
+          </div>
+        )}
+        {live && <div className="self-end max-w-[85%] md:max-w-[60%] rounded-lg rounded-tr-none px-3 py-2 bg-[#d9fdd3]/70 italic text-lg text-stone-700">{live}…</div>}
         {ticket && (
-          <div className="self-start w-[85%] rounded-lg rounded-tl-none bg-white shadow-sm overflow-hidden">
+          <div className="card-in self-start w-[85%] md:w-[30rem] rounded-3xl rounded-tl-md bg-white shadow-lg shadow-black/10 overflow-hidden">
             <div className="bg-[#075E54] text-white text-center p-4">
               <p className="text-lg font-semibold">{T.yourToken}</p>
-              <p className="text-[5.5rem] leading-none font-black" data-testid="token">{ticket.token}</p>
+              <p className="display-num text-[5.5rem] font-black" data-testid="token">{ticket.token}</p>
               <p className="text-2xl font-bold" data-testid="dept">{lang === 'hi' ? toHindiScript(ticket.dept) : ticket.dept}</p>
               {nameEdit == null ? (
                 <p className="text-xl mt-2 flex items-center justify-center gap-2 flex-wrap" data-testid="ticket-name">
@@ -358,19 +388,24 @@ function Patient() {
         <div ref={chatEnd} />
       </div>
 
-      {!ended && log.length > 0 && (HAS_SR ? (
-        <div className="flex flex-col items-center gap-1 py-3 bg-[#f0f2f5]">
+      {!ended && log.length > 0 && (HAS_SR && !kbd ? (
+        <div className="glass-light relative flex flex-col items-center gap-1 py-3">
+          <button type="button" onClick={() => { voiceMode.current = false; rec.current?.abort?.(); setKbd(true); }} aria-label={T.typeInstead}
+            className="absolute left-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white border border-stone-300 text-[#075E54] flex items-center justify-center cursor-pointer hover:bg-stone-50">
+            <Keyboard className="w-6 h-6" />
+          </button>
           <button type="button" onClick={tapMic} disabled={busy}
             aria-label={listening ? 'Stop listening' : 'Speak / boliye'}
             className={`w-20 h-20 rounded-full text-white flex items-center justify-center cursor-pointer transition-colors duration-200 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#075E54] ${listening ? 'bg-red-600 motion-safe:animate-pulse' : 'bg-[#25D366] hover:bg-[#1ebe5b]'}`}>
             <MicIcon className="w-9 h-9" />
           </button>
-          <p className="text-sm text-stone-600" aria-live="polite">{listening ? T.pill : busy ? T.speaking : T.tapToTalk}</p>
+          <p className="text-sm text-stone-600" aria-live="polite">{listening ? T.pill : busy || speaking ? T.speaking : T.tapToTalk}</p>
         </div>
       ) : (
-        // shortcut: typing only when this browser has no speech recognition at all
-        <form onSubmit={send} className="flex items-end gap-2 px-2 py-2 bg-[#f0f2f5]">
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={T.placeholder} aria-label="Type instead of speaking"
+        <form onSubmit={send} className="glass-light flex items-end gap-2 px-2 py-2">
+          {HAS_SR && <button type="button" onClick={() => { setKbd(false); tapMic(); }} aria-label="Speak / boliye"
+            className="shrink-0 w-14 h-14 rounded-full bg-white border border-stone-300 text-[#075E54] flex items-center justify-center cursor-pointer"><MicIcon className="w-6 h-6" /></button>}
+          <input autoFocus={kbd} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={T.placeholder} aria-label="Type instead of speaking"
             className="flex-1 min-w-0 text-lg rounded-full bg-white px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-[#25D366]" />
           <button type="submit" aria-label="Send" className="shrink-0 w-14 h-14 rounded-full bg-[#25D366] text-white flex items-center justify-center cursor-pointer"><SendIcon className="w-6 h-6" /></button>
         </form>
@@ -384,7 +419,7 @@ const UI = {
   hi: {
     listening: 'सुन रही हूँ…', speaking: 'बोल रही हूँ…', online: 'ऑनलाइन', title: 'सेवा · बिना लाइन ओपीडी',
     hint: 'शुरू करने के लिए एक बार दबाइए। उसके बाद सब कुछ बोलकर होगा।', start: 'शुरू करें', steps: ['तकलीफ़', 'नाम', 'उम्र', 'कब से', 'टोकन'],
-    pill: 'सुन रही हूँ… कृपया बोलिए', tapToTalk: 'बोलने के लिए माइक दबाइए', yourToken: 'आपका टोकन', wrongName: 'नाम ग़लत? बदलें', save: 'ठीक है',
+    typeInstead: 'लिखकर बताइए', pill: 'सुन रही हूँ… कृपया बोलिए', tapToTalk: 'बोलने के लिए माइक दबाइए', yourToken: 'आपका टोकन', wrongName: 'नाम ग़लत? बदलें', save: 'ठीक है',
     ahead: (n) => `आपके आगे ${n} लोग`, come: (t) => `कृपया लगभग ${t} आइए`, again: 'दोबारा सुनिए', newPatient: 'नया मरीज़',
     talkStaff: 'स्टाफ़ से बात करें', transferring: 'आपकी कॉल एक इंसान को ट्रांसफ़र की जा रही है। आपका नाम स्टाफ़ की सूची में है।', placeholder: 'या यहाँ लिखिए…',
     emergency: ['यह इमरजेंसी हो सकती है।', 'कृपया तुरंत इमरजेंसी वार्ड जाइए।', 'अस्पताल स्टाफ़ को सूचना दे दी गई है।', 'वापस'],
@@ -400,7 +435,7 @@ const UI = {
   en: {
     listening: 'listening…', speaking: 'speaking…', online: 'online', title: 'Seva · Bina Line OPD',
     hint: 'Tap once to begin. After that, everything is by voice.', start: 'Start', steps: ['Problem', 'Name', 'Age', 'Since', 'Token'],
-    pill: 'Listening… please speak', tapToTalk: 'Tap the mic to talk', yourToken: 'Your token', wrongName: 'Wrong name? Change', save: 'Save',
+    typeInstead: 'Type instead', pill: 'Listening… please speak', tapToTalk: 'Tap the mic to talk', yourToken: 'Your token', wrongName: 'Wrong name? Change', save: 'Save',
     ahead: (n) => `${n} people ahead of you`, come: (t) => `Please come at about ${t}`, again: 'Hear again', newPatient: 'New patient',
     talkStaff: 'Talk to staff', transferring: 'Your call is being transferred to a human. Your name is on the staff list.', placeholder: 'Or type here…',
     emergency: ['This may be an emergency.', 'Please go to the emergency ward right away.', 'Hospital staff have been informed.', 'Back'],
@@ -416,7 +451,7 @@ const UI = {
   hinglish: {
     listening: 'sun rahi hoon…', speaking: 'bol rahi hoon…', online: 'online', title: 'Seva · Bina Line OPD',
     hint: 'Shuru karne ke liye ek baar tap kijiye. Uske baad sab kuch bolkar hoga.', start: 'Start karein', steps: ['Problem', 'Naam', 'Age', 'Kab se', 'Token'],
-    pill: 'Sun rahi hoon… please boliye', tapToTalk: 'Bolne ke liye mic tap kijiye', yourToken: 'Aapka token', wrongName: 'Naam galat? Change karein', save: 'Save',
+    typeInstead: 'Type karke bataiye', pill: 'Sun rahi hoon… please boliye', tapToTalk: 'Bolne ke liye mic tap kijiye', yourToken: 'Aapka token', wrongName: 'Naam galat? Change karein', save: 'Save',
     ahead: (n) => `Aapke aage ${n} log`, come: (t) => `Please around ${t} aaiye`, again: 'Dobara suniye', newPatient: 'Naya patient',
     talkStaff: 'Staff se baat karein', transferring: 'Aapki call ek human ko transfer ho rahi hai. Aapka naam staff list mein hai.', placeholder: 'Ya yahan type kijiye…',
     emergency: ['Yeh emergency ho sakti hai.', 'Please turant emergency ward jaiye.', 'Hospital staff ko inform kar diya gaya hai.', 'Back'],
@@ -445,6 +480,7 @@ const Alert = icon('M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9
 const Check = icon('M20 6 9 17l-5-5');
 const Ticks = icon('M18 6 7 17l-5-5', 'M22 10l-7.5 7.5L13 16');
 const Close = icon('M18 6 6 18', 'M6 6l12 12');
+const Keyboard = icon('M3 6h18v12H3z', 'M7 10h.01', 'M11 10h.01', 'M15 10h.01', 'M7 14h10');
 const PICS = [Thermo, Belly, Head, Bone, Ear, Eye, Bandage, Drop];
 const MicIcon = (p) => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden {...p}><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>;
 const SendIcon = (p) => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden {...p}><path d="M3 20.5 21 12 3 3.5v6.6l12 1.9-12 1.9z"/></svg>;
@@ -588,7 +624,7 @@ export default function App() {
   useEffect(() => { location.hash = tab === 'patient' ? '' : tab; }, [tab]);
   return (
     <div className="min-h-screen bg-[#f0f2f5] text-stone-900 overflow-x-hidden">
-      <header className="flex items-center gap-2 px-3 h-[60px] bg-[#054d44] text-white">
+      <header className="glass-dark sticky top-0 z-30 flex items-center gap-2 px-3 h-[60px] text-white">
         <h1 className="text-xl font-black whitespace-nowrap">Bina Line</h1>
         <nav className="ml-auto flex gap-1.5">
           <button className={`px-2.5 min-h-[44px] rounded-lg ${tab === 'patient' ? 'bg-white text-[#075E54] font-bold' : 'bg-white/15'}`} onClick={() => setTab('patient')}>Patient</button>

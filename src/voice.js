@@ -24,7 +24,7 @@ const D = {
   kaan: 'कान', gale: 'गले', naak: 'नाक', khujli: 'खुजली', daane: 'दाने', aankh: 'आँख', mahwari: 'माहवारी', wapas: 'वापस',
   sun: 'सुन', rahe: 'रहे', raha: 'रहा', number: 'नंबर', ward: 'वार्ड', dobara: 'दोबारा', suniye: 'सुनिए',
   // Hinglish fillers
-  aapke: 'आपके', kisi: 'किसी', istemal: 'इस्तेमाल', hogi: 'होगी', hum: 'हम', karte: 'करते', chahte: 'चाहते', karna: 'करना', agar: 'अगर', dheere: 'धीरे', denge: 'देंगे',
+  aapke: 'आपके', badalne: 'बदलने', karne: 'करने', hoti: 'होती', kisi: 'किसी', istemal: 'इस्तेमाल', hogi: 'होगी', hum: 'हम', karte: 'करते', chahte: 'चाहते', karna: 'करना', agar: 'अगर', dheere: 'धीरे', denge: 'देंगे',
   // polite register
   sahayata: 'सहायता', kripya: 'कृपया', aap: 'आप', kshama: 'क्षमा', awaaz: 'आवाज़', di: 'दी', rakhkar: 'रखकर', phir: 'फिर', jaise: 'जैसे',
   iske: 'इसके', baare: 'बारे', vibhag: 'विभाग', pahunchane: 'पहुँचाने', karti: 'करती', soochna: 'सूचना', de: 'दे', gayi: 'गई', jaankari: 'जानकारी',
@@ -88,7 +88,7 @@ const EN_D = {
   problem: 'प्रॉब्लम', rash: 'रैश', ray: 'रे', registration: 'रजिस्ट्रेशन', reports: 'रिपोर्ट्स', room: 'रूम', rupees: 'रुपीज़', stairs: 'स्टेयर्स',
   stomach: 'स्टमक', tap: 'टैप', test: 'टेस्ट', thank: 'थैंक', toilet: 'टॉयलेट', token: 'टोकन', transfer: 'ट्रांसफ़र', ultrasound: 'अल्ट्रासाउंड',
   unwell: 'अनवेल', water: 'वॉटर', years: 'ईयर्स', you: 'यू', welcome: 'वेलकम', sorry: 'सॉरी', guess: 'गेस', screen: 'स्क्रीन', around: 'अराउंड',
-  hello: 'हेलो', record: 'रिकॉर्ड', voice: 'वॉइस', correct: 'करेक्ट', please: 'प्लीज़', department: 'डिपार्टमेंट', information: 'इन्फ़ॉर्मेशन', option: 'ऑप्शन', monday: 'मंडे', saturday: 'सैटरडे',
+  hello: 'हेलो', text: 'टेक्स्ट', google: 'गूगल', convert: 'कन्वर्ट', service: 'सर्विस', record: 'रिकॉर्ड', voice: 'वॉइस', correct: 'करेक्ट', please: 'प्लीज़', department: 'डिपार्टमेंट', information: 'इन्फ़ॉर्मेशन', option: 'ऑप्शन', monday: 'मंडे', saturday: 'सैटरडे',
   sunday: 'संडे', blood: 'ब्लड', drinking: 'ड्रिंकिंग', x: 'एक्स', line: 'लाइन', needs: 'नीड्स', number: 'नंबर', ward: 'वार्ड', sample: 'सैंपल', phone: 'फ़ोन', main: 'मेन',
 };
 const LETTER_D = { A: 'ए', B: 'बी', C: 'सी', D: 'डी', E: 'ई', F: 'एफ़', G: 'जी', H: 'एच', I: 'आई', J: 'जे', K: 'के', L: 'एल', M: 'एम', N: 'एन', O: 'ओ', P: 'पी', Q: 'क्यू', R: 'आर', S: 'एस', T: 'टी', U: 'यू', V: 'वी', W: 'डब्ल्यू', X: 'एक्स', Y: 'वाई', Z: 'ज़ेड' };
@@ -115,3 +115,13 @@ export function pickVoice(voices, lang) {
 
 // Short sentences with a pause between them sound more like a person and avoid Chrome cutting off long utterances.
 export const sentences = (text) => text.split(/(?<=[.?!।])\s+/).filter(Boolean);
+
+// Echo guard: the mic can pick up the end of Seva's own sentence from the speakers.
+// If most of what was heard (3+ words) is words Seva just said, it is her echo, not the patient.
+const words = (t) => (t || '').toLowerCase().replace(/\u093c/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+export function isEcho(heard, said, lang) {
+  const h = words(heard);
+  if (h.length < 3 || !said) return false;
+  const s = new Set([...words(said), ...words(toSpeech(said, lang))]);
+  return h.filter((w) => s.has(w)).length / h.length >= 0.75;
+}

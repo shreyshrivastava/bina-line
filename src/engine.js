@@ -137,7 +137,7 @@ const durSe = (d) => (/^since |se$/.test(d) ? d : `${d} se`);
 // ---- prompts (Hindi / English / Hinglish) ----
 export const SAY = {
   hi: {
-    greet: 'Namaste, main Seva hoon, Bina Line se, aapki sahayata ke liye. Aapki awaaz sirf registration ke liye istemal hogi, hum use record nahi karte. Agar aap kisi insaan se baat karna chahte hain, to staff boliye. Kripya bataiye, aapko kya takleef hai?',
+    greet: 'Namaste, main Seva hoon, Bina Line se, aapki sahayata ke liye. Aapki awaaz ko text mein badalne ke liye Google ki seva ka istemal hota hai, aur yeh sirf registration ke liye hai. Agar aap kisi insaan se baat karna chahte hain, to staff boliye. Kripya bataiye, aapko kya takleef hai?',
     noise: 'Kshama kijiye, aapki awaaz theek se sunai nahi di. Kripya phone ko muh ke paas rakhkar ek baar phir boliye.',
     name: 'Kripya apna naam bataiye.', childName: 'Kripya bachche ka naam bataiye.',
     age: 'Kripya apni umar bataiye.', childAge: 'Kripya bachche ki umar bataiye.',
@@ -160,7 +160,7 @@ export const SAY = {
     token: (t) => `Aapka token number ${t.token} hai, ${t.dept} vibhag mein. Kripya lagbhag ${t.timeHi} aaiye. Kripya screen par apna naam jaanch lijiye. Galat ho to aap use badal sakte hain.`,
   },
   en: {
-    greet: 'Namaste, I am Seva from Bina Line, here to help you. Your voice is used only for registration, and we do not record it. If you would rather talk to a person, just say staff. Could you please tell me what is troubling you?',
+    greet: 'Namaste, I am Seva from Bina Line, here to help you. Your voice is sent to a Google speech service to turn it into text, and it is used only for registration. If you would rather talk to a person, just say staff. Could you please tell me what is troubling you?',
     noise: "I'm sorry, I couldn't hear you clearly. Could you please hold the phone a little closer and say that again?",
     name: 'May I have your name, please?', childName: "May I have the child's name, please?",
     age: 'May I know your age, please?', childAge: "May I know the child's age, please?",
@@ -183,7 +183,7 @@ export const SAY = {
     token: (t) => `Your token number is ${t.token}, for ${t.dept}. Please come at about ${t.timeEn}. Kindly check your name on the screen. If it is wrong, you can change it.`,
   },
   hinglish: {
-    greet: 'Namaste, main Seva hoon, Bina Line se, aapki help ke liye. Aapki voice sirf registration ke liye use hogi, hum use record nahi karte. Agar aap kisi human se baat karna chahte hain, to staff boliye. Please bataiye, aapko kya problem hai? Aap apni language mein bol sakte hain.',
+    greet: 'Namaste, main Seva hoon, Bina Line se, aapki help ke liye. Aapki voice ko text mein convert karne ke liye Google ki service istemal hoti hai, aur yeh sirf registration ke liye hai. Agar aap kisi human se baat karna chahte hain, to staff boliye. Please bataiye, aapko kya problem hai? Aap apni language mein bol sakte hain.',
     noise: 'Sorry, aapki awaaz clear nahi aayi. Please phone ko muh ke paas rakhkar ek baar phir boliye.',
     name: 'Please apna naam bataiye.', childName: 'Please bachche ka naam bataiye.',
     age: 'Please apni age bataiye.', childAge: 'Please bachche ki age bataiye.',

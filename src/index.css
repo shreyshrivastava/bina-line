@@ -1,4 +1,33 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-html,body{background:#fff7ed}
+html,body{background:#f0f2f5}
+/* apple-design: system font first (with Devanagari), comfortable body leading */
+html{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Noto Sans Devanagari","Segoe UI",Roboto,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3{letter-spacing:-0.015em;line-height:1.15}
+.display-num{line-height:1;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
+/* Response: feedback on press, instantly */
+button{transition:transform 100ms ease-out,background-color 150ms ease,opacity 150ms ease}
+button:not(:disabled):active{transform:scale(.96)}
+/* Materials: translucent chrome, bright top edge where light catches it */
+.glass-dark{background:rgba(5,77,68,.82);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
+.glass-brand{background:rgba(7,94,84,.9);-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%)}
+.glass-light{background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-top:1px solid rgba(255,255,255,.6);box-shadow:0 -8px 24px rgba(0,0,0,.04)}
+/* Entrances: messages rise in; the token card materialises (scale + fade together) */
+.msg-in{animation:msgIn 260ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+.card-in{animation:cardIn 420ms cubic-bezier(.2,.9,.25,1) both}
+@keyframes cardIn{from{opacity:0;transform:scale(.94);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@media (prefers-reduced-motion:reduce){.msg-in,.card-in{animation:fade 200ms ease both}button:not(:disabled):active{transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-transparency:reduce){.glass-dark{background:#054d44}.glass-brand{background:#075E54}.glass-light{background:#fff}.glass-dark,.glass-brand,.glass-light{-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){.glass-light{background:#fff;border-top:2px solid #075E54}.msg-in{border:1px solid #6b7280}}
+
+/* Seva speaking: sound-wave bars. Patient's turn: pulsing mic ring and dots. Off for reduced motion. */
+.wave-bar{height:30%;animation:wave .9s ease-in-out infinite}
+@keyframes wave{0%,100%{height:25%}50%{height:100%}}
+.listen-ring{animation:ring 1.4s ease-out infinite}
+@keyframes ring{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.9);opacity:0}}
+.listen-dot{animation:dot 1.2s ease-in-out infinite}
+@keyframes dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.wave-bar,.listen-ring,.listen-dot{animation:none}.wave-bar{height:60%}}

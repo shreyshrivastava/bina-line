@@ -278,3 +278,14 @@ import { toSpeech } from './voice.js';
     && ageNo.f.name === 'Ramesh' && ageNo.stage !== 'ask_name';
   console.log(ok ? 'CONSENT + NAME FIX PASS' : `CONSENT + NAME FIX FAIL ${JSON.stringify([consent, staff.event, echo.stage, echo.say, fix.f.name, fix.stage, inline.f.name, twice.f, twice.stage, ageNo.stage])}`);
 }
+
+// Echo guard: Seva's own last sentence picked up by the mic is ignored; real short answers are not
+{
+  const { isEcho } = await import('./voice.js'); const { SAY } = await import('./engine.js');
+  const g = SAY.hi.greet;
+  const ok = isEcho('क्या बताइए आपको क्या तकलीफ है', g, 'hi') && isEcho('could you please tell me what is troubling you', SAY.en.greet, 'en')
+    && !isEcho('bukhaar hai', SAY.hi.what, 'hi') && !isEcho('mujhe teen din se bukhaar hai', SAY.hi.what, 'hi')
+    && !isEcho('haan', SAY.hi.readback({ name: 'Ramesh', age: 40, duration: 'do din', symptomsHi: 'bukhaar' }), 'hi')
+    && !isEcho('mera naam Ramesh hai', SAY.hi.name, 'hi');
+  console.log(ok ? 'ECHO GUARD PASS' : 'ECHO GUARD FAIL');
+}
