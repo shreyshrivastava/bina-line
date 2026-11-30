@@ -85,7 +85,7 @@ No microphone? Click **Demo** in the header and pick a scripted case (fever, chi
 
 ## Environment variables
 
-All of these are optional; `docker compose up` works with none set. The only key the project knows about is the optional Wispr Flow one, and it stays on the server.
+All of these are optional; `docker compose up` works with none set and without a `.env` file. [.env.example](.env.example) lists them with placeholder values if you want to copy it to `.env`. The only key the project knows about is the optional Wispr Flow one, and it stays on the server.
 
 | Name | Default | What |
 |---|---|---|
