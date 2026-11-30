@@ -4,7 +4,7 @@ Built for the [Wispr Flow](https://wisprflow.ai) voice-first hackathon (Round 2,
 
 Seva is Bina Line's voice receptionist, the front desk for walk-in patients at Indian hospitals and clinics. A patient says what's wrong in Hindi, English or Hinglish. Seva checks for emergency signs first, asks only for what's missing, reads the details back, sends the patient to the right department and gives them a token and a time. Nobody fills in a form, installs an app or stands at the counter ("bina line" means "without a line").
 
-25-second showcase: [docs/Bina_Line_Showcase.mp4](docs/Bina_Line_Showcase.mp4) · Pitch deck: [docs/Bina_Line_Pitch_Deck.pdf](docs/Bina_Line_Pitch_Deck.pdf) · Run it with `docker compose up`, no API keys
+Demo video (3 minutes): [youtu.be/jdy2ykBI3KU](https://youtu.be/jdy2ykBI3KU) · 25-second showcase: [docs/Bina_Line_Showcase.mp4](docs/Bina_Line_Showcase.mp4) · Pitch deck: [docs/Bina_Line_Pitch_Deck.pdf](docs/Bina_Line_Pitch_Deck.pdf) · Run it with `docker compose up`, no API keys
 
 ## Who it's for
 
