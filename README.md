@@ -48,9 +48,13 @@ Emergencies sit at the top in red, handovers under "Needs help", and everyone el
 
 The TV in the waiting hall shows the token each department is calling and the next ones in line. It shows numbers, never names.
 
-## Run it
+## Install and run with Docker
+
+Docker is the way to install Bina Line. You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose) and Google Chrome. Clone the repo and start everything with one command:
 
 ```bash
+git clone https://github.com/shreyshrivastava/binaline.git
+cd binaline
 docker compose up
 ```
 
@@ -141,7 +145,7 @@ npm install && npm test
 
 The 26 test suites run in plain Node. They cover conversations, emergencies, the "nahi" correction, Devanagari input, everyday phrases, substring traps (for example "Rashmi" isn't a rash), the LLM guardrails, handoffs, names, outbreaks, OPD slot times and Hindi number speech.
 
-To run without Docker, use `npm install && npm run dev` (rules only, browser voice).
+If you're working on the code, `npm install && npm run dev` starts a quick development server without Docker. It runs on rules only with the browser's voice, so use `docker compose up` to see the full app.
 
 ## Limits of the prototype
 
