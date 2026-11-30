@@ -131,8 +131,15 @@ function Patient() {
   const binaSays = async (text, lang) => { setLog((l) => [...l, { t: Date.now(), who: 'bina', text, lang }]); setSpeaking(true); await speak(text, lang); setSpeaking(false); lastSaid.current = { text, lang, at: Date.now() }; };
   const lastSaid = useRef(null);
 
-  async function handle(text) {
-    setLog((l) => [...l, { t: Date.now(), who: 'you', text: text || '…' }]);
+  // One answer at a time: an answer that arrives while the last one is still being understood waits its turn,
+  // so both don't start from the same state (a quick second answer used to wipe out the first).
+  const queue = useRef(Promise.resolve());
+  const handle = (text) => {
+    setLog((l) => [...l, { t: Date.now(), who: 'you', text: text || '…' }]); // the patient sees their answer at once
+    return (queue.current = queue.current.catch(() => {}).then(() => handleNow(text)));
+  };
+
+  async function handleNow(text) {
     const cur = sRef.current;
     const asking = cur.stage.startsWith('ask_') ? cur.stage.slice(4) : null;
     const n = turn(cur, text, await parse(text, asking));
