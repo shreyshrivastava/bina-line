@@ -622,6 +622,8 @@ export default function App() {
   const [tab, setTab] = useState(location.hash.slice(1) || 'patient');
   const [demo, setDemo] = useState(false);
   useEffect(() => { location.hash = tab === 'patient' ? '' : tab; }, [tab]);
+  // follow address changes in an open tab (typing /#display after /#staff)
+  useEffect(() => { const f = () => setTab(location.hash.slice(1) || 'patient'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return (
     <div className="min-h-screen bg-[#f0f2f5] text-stone-900 overflow-x-hidden">
       <header className="glass-dark sticky top-0 z-30 flex items-center gap-2 px-3 h-[60px] text-white">

@@ -1,8 +1,8 @@
-# Bina Line — a voice receptionist for government hospital OPDs
+# Bina Line — a voice receptionist for every hospital and clinic in India
 
 **Seva**, Bina Line's assistant, is the front desk for walk-in patients. A patient **speaks** their problem in Hindi, English or Hinglish. Seva asks only for what is missing, checks for emergency signs, reads the details back, sends them to the right department and gives a **token and a time**. They skip the registration queue ("bina line" means "without a line"). Staff see a live queue, a doctor summary for each patient and an outbreak warning, and the waiting hall gets a token display.
 
-> Demo video: _add YouTube link_ · Pitch deck: _add PDF link_
+> **Demo video:** [docs/Bina_Line_Demo_Video.mp4](docs/Bina_Line_Demo_Video.mp4) (2:57) · **Pitch deck:** [docs/Bina_Line_Pitch_Deck.pdf](docs/Bina_Line_Pitch_Deck.pdf)
 
 ## Run it
 
@@ -11,6 +11,8 @@ docker compose up
 ```
 
 Then open **http://localhost:3000** in **Chrome** (desktop or Android) and allow the microphone.
+
+> **Use Google Chrome.** Brave, Firefox and Safari don't support the speech recognition Seva listens with, so voice input won't work there (typing still does).
 
 - **No API keys, no accounts, no config file needed.** Everything runs in the containers.
 - First run: about **3 minutes** to build and start (measured on a clean machine, 4 CPU / 8 GB Docker). The biggest download is the official Ollama image (~6 GB). The small LLM (~1 GB) finishes downloading about 45 s later; until then the app runs on its built-in rules.
@@ -69,7 +71,7 @@ Patient speaks ─▶ Wispr Flow (if WISPR_API_KEY is set) or Chrome speech-to-t
 - **Small talk and off-topic requests:** "hi", "namaste", "aap kaise ho", "thank you", "who are you", "bye" get a short friendly reply, then Seva repeats the question she was asking. Requests outside the hospital (coding, cricket, news, jokes…) get a polite "I can only help with registration and your token". Neither counts as a failed try. Replies are fixed text, not LLM output: we tested Qwen2.5 1.5B on 8 greetings, and only 3 replies passed a safety filter, 2 of them odd.
 - **Never names a diagnosis or medicine.**
 - **Hospital questions** (timings, fees, Ayushman card, lab, X-ray…) are answered word for word from `src/knowledge.js` (sample data). The LLM never writes an answer.
-- **Names:** Chrome's English recogniser mangles Indian names, so Seva always listens for the name in Hindi mode and converts it to the usual English spelling ("श्रेय श्रीवास्तव" → Shrey Srivastava). The patient can fix it on the token card, or staff can fix it on the dashboard.
+- **Names:** Chrome's English recogniser mangles Indian names, so Seva listens for the name in Hindi mode and converts it to the usual English spelling ("सलिल श्रीवास्तव" → Salil Srivastava). Rare names can still be misheard (Chrome may turn "Shrey" into "Suresh"), so Seva repeats the name for the patient to correct by voice, the patient can fix it on the token card, and staff can fix it on the dashboard. A local or Indian-language recogniser (see Roadmap) is the real fix.
 - **Voice:** Kokoro-82M through ONNX (92 MB int8 model, no PyTorch), 0.25–0.55 s per sentence, cached repeats ~2 ms. Hindi numbers and times are spoken as Hindi words. If the voice service is down, the browser's voice takes over.
 - **Languages:** Hindi / English / Hinglish tabs set the mic and reply language.
 - **Outbreak warning:** the dashboard warns when today's count of one complaint is at least double this OPD's usual and at least 5. The "usual" counts are sample numbers; a real hospital would use its own last 4 weeks.
@@ -81,7 +83,7 @@ Patient speaks ─▶ Wispr Flow (if WISPR_API_KEY is set) or Chrome speech-to-t
 npm install && npm test
 ```
 
-21 test suites run in plain Node. They cover conversations, emergencies, the "nahi" correction, Devanagari input, everyday phrases, substring traps (e.g. "Rashmi" ≠ rash), the LLM guardrails, handoffs, names, outbreaks, OPD slot times and Hindi number speech.
+26 test suites run in plain Node. They cover conversations, emergencies, the "nahi" correction, Devanagari input, everyday phrases, substring traps (e.g. "Rashmi" ≠ rash), the LLM guardrails, handoffs, names, outbreaks, OPD slot times and Hindi number speech.
 
 Without Docker: `npm install && npm run dev` (rules only, browser voice).
 
@@ -91,6 +93,14 @@ Without Docker: `npm install && npm run dev` (rules only, browser voice).
 - Speech-to-text needs internet (Chrome sends audio to Google). An on-device recogniser is on the roadmap.
 - Hospital facts, usual outbreak counts and seeded patients are sample data.
 - Tested by voice on desktop Chrome; Android Chrome not yet tested on a real phone.
+
+## Roadmap
+
+- **Whisper on the kiosk:** speech-to-text on the hospital's own computer, so audio stays in the building and works offline.
+- **Sarvam AI:** Indian-language speech and models for better Hindi, Hinglish and names.
+- **More languages:** Bhojpuri and Tamil first, then Bengali and others.
+- **From home:** registration over WhatsApp voice notes and ordinary phone calls.
+- **Pilot:** a free 6-week pilot at one district hospital (via NHM) and a few private clinics.
 
 ## Licences
 
