@@ -2,7 +2,7 @@
 
 **Seva**, Bina Line's assistant, is the front desk for walk-in patients. A patient **speaks** their problem in Hindi, English or Hinglish. Seva asks only for what is missing, checks for emergency signs, reads the details back, sends them to the right department and gives a **token and a time**. They skip the registration queue ("bina line" means "without a line"). Staff see a live queue, a doctor summary for each patient and an outbreak warning, and the waiting hall gets a token display.
 
-> **Demo video:** [docs/Bina_Line_Demo_Video.mp4](docs/Bina_Line_Demo_Video.mp4) (2:57) · **Pitch deck:** [docs/Bina_Line_Pitch_Deck.pdf](docs/Bina_Line_Pitch_Deck.pdf)
+> **25-second showcase:** [docs/Bina_Line_Showcase.mp4](docs/Bina_Line_Showcase.mp4): a token booked in Hindi, the red emergency screen in English, a handover to staff in Hinglish, and the staff screen. · **Pitch deck:** [docs/Bina_Line_Pitch_Deck.pdf](docs/Bina_Line_Pitch_Deck.pdf)
 
 ## Run it
 
